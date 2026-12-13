@@ -1,4 +1,4 @@
-From 06280a6d630efba3148702e7e434c1f497e9a7ea Mon Sep 17 00:00:00 2001
+From 20261e66edeb88a803e326202cda05e72368fe62 Mon Sep 17 00:00:00 2001
 From: Pierre-Hugues Husson <phh@phh.me>
 Date: Sun, 13 Dec 2026 19:44:35 +0100
 Subject: [PATCH] Ignore cgroup creation errors
@@ -7,18 +7,20 @@ Forward-ported to LineageOS 24.0 from 0002-Ignore-cgroup-creation-errors.patch.
 
 Change-Id: I48e0436af7073f7eb93e35a532a0b0ad76ff4441
 ---
- core/jni/com_android_internal_os_Zygote.cpp               | 2 ++
+ core/jni/com_android_internal_os_Zygote.cpp               | 4 +++-
  services/core/java/com/android/server/am/ProcessList.java | 6 +-----
- 2 files changed, 3 insertions(+), 5 deletions(-)
+ 2 files changed, 4 insertions(+), 6 deletions(-)
 
 diff --git a/core/jni/com_android_internal_os_Zygote.cpp b/core/jni/com_android_internal_os_Zygote.cpp
-index 15a7ee4a0..27d7c9880 100644
+index 15a7ee4a0..f382a4ef1 100644
 --- a/core/jni/com_android_internal_os_Zygote.cpp
 +++ b/core/jni/com_android_internal_os_Zygote.cpp
-@@ -1984,12 +1984,14 @@ static void SpecializeCommon(JNIEnv* env, uid_t uid, gid_t gid, jintArray gids,
+@@ -1983,13 +1983,15 @@ static void SpecializeCommon(JNIEnv* env, uid_t uid, gid_t gid, jintArray gids,
+     // If this zygote isn't root, it won't be able to create a process group,
      // since the directory is owned by root.
      if (getuid() == 0) {
-         const int rc = createProcessGroup(uid, getpid());
+-        const int rc = createProcessGroup(uid, getpid());
++        [[maybe_unused]] const int rc = createProcessGroup(uid, getpid());
 +#if 0
          if (rc != 0) {
              fail_fn(rc == -EROFS ? CREATE_ERROR("createProcessGroup failed, kernel missing "
