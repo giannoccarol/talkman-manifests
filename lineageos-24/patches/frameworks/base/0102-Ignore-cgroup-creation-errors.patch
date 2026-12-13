@@ -1,0 +1,52 @@
+From 06280a6d630efba3148702e7e434c1f497e9a7ea Mon Sep 17 00:00:00 2001
+From: Pierre-Hugues Husson <phh@phh.me>
+Date: Sun, 13 Dec 2026 19:44:35 +0100
+Subject: [PATCH] Ignore cgroup creation errors
+
+Forward-ported to LineageOS 24.0 from 0002-Ignore-cgroup-creation-errors.patch.
+
+Change-Id: I48e0436af7073f7eb93e35a532a0b0ad76ff4441
+---
+ core/jni/com_android_internal_os_Zygote.cpp               | 2 ++
+ services/core/java/com/android/server/am/ProcessList.java | 6 +-----
+ 2 files changed, 3 insertions(+), 5 deletions(-)
+
+diff --git a/core/jni/com_android_internal_os_Zygote.cpp b/core/jni/com_android_internal_os_Zygote.cpp
+index 15a7ee4a0..27d7c9880 100644
+--- a/core/jni/com_android_internal_os_Zygote.cpp
++++ b/core/jni/com_android_internal_os_Zygote.cpp
+@@ -1984,12 +1984,14 @@ static void SpecializeCommon(JNIEnv* env, uid_t uid, gid_t gid, jintArray gids,
+     // since the directory is owned by root.
+     if (getuid() == 0) {
+         const int rc = createProcessGroup(uid, getpid());
++#if 0
+         if (rc != 0) {
+             fail_fn(rc == -EROFS ? CREATE_ERROR("createProcessGroup failed, kernel missing "
+                                                 "CONFIG_CGROUP_CPUACCT?")
+                                  : CREATE_ERROR("createProcessGroup(%d, %d) failed: %s", uid,
+                                                 /* pid= */ 0, strerror(-rc)));
+         }
++#endif
+ 
+         if (is_system_server) {
+             // Not all devices mount memcgv1 so check if it is mounted first
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index d8e2cfaae..bb172064b 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -2691,11 +2691,7 @@ public final class ProcessList extends ProcessListInternal
+                             String errorStr = "Unable to create process group for "
+                                 + app.processName + " (uid: " + uid + ", pid: " + startResult.pid
+                                 + "), errno: " + res;
+-                            if (res == -OsConstants.ESRCH) {
+-                                Slog.e(ActivityManagerService.TAG, errorStr);
+-                            } else {
+-                                throw new AssertionError(errorStr);
+-                            }
++                            Slog.e(ActivityManagerService.TAG, errorStr);
+                         } else {
+                             app.mProcessGroupCreated = true;
+                         }
+-- 
+2.56.1
+

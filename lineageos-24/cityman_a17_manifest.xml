@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Local manifest for the cityman LineageOS 24.0 (Android 17) build.
+     msm8994 HALs: davigamer987, now dvg987 (OnePlus 2 Android 16 port). -->
+<manifest>
+  <remote name="gh" fetch="https://github.com/" />
+  <project name="giannoccarol/android_device_msft_cityman" path="device/msft/cityman" remote="gh" revision="lineage-24-cityman" />
+  <project name="giannoccarol/android_kernel_mmo_msm8994" path="kernel/mmo/msm8994" remote="gh" revision="lineage-24-cityman" />
+  <project name="giannoccarol/android_vendor_msft_cityman" path="vendor/msft/cityman" remote="gh" revision="lineage-24-cityman" />
+  <project name="giannoccarol/cityman-iris" path="vendor/cityman-iris" remote="gh" revision="main" />
+  <project name="giannoccarol/android_packages_apps_CitymanParts" path="packages/apps/CitymanParts" remote="gh" revision="lineage-24-cityman" />
+  <project name="dvg987/hardware_qcom_display" path="hardware/qcom-caf/msm8994/display" remote="gh" revision="lineage-23.0-caf-msm8994" />
+  <project name="dvg987/hardware_qcom_audio" path="hardware/qcom-caf/msm8994/audio" remote="gh" revision="lineage-23.0-caf-msm8994" />
+  <project name="dvg987/hardware_qcom_media" path="hardware/qcom-caf/msm8994/media" remote="gh" revision="lineage-23.0-caf-msm8994" />
+  <project name="LineageOS/android_hardware_sony_timekeep" path="hardware/sony/timekeep" remote="gh" revision="lineage-24.0" />
+  <!-- Legacy support patches exist only for 23.2: apply-patches.sh tries them on 24.0. -->
+  <project name="Ultra-Legacy-Hippeastrum/legacy_support_patches" path="legacy_support_patches" remote="gh" revision="lineage-23.2" />
+  <project name="Ultra-Legacy-Hippeastrum/android_device_qcom_sepolicy" path="device/qcom/sepolicy-legacy" remote="gh" revision="lineage-23.2-legacy" />
+  <!-- libbt-vendor: dropped from the LineageOS 24.0 manifest, last branch lineage-23.2-caf. -->
+  <project name="LineageOS/android_hardware_qcom_bt" path="hardware/qcom-caf/bt" remote="gh" revision="lineage-23.2-caf" />
+  <!-- Generic QCOM audio HAL (audio.primary.msm8992) and the msm8994 GPS HAL. -->
+  <project name="LineageOS-UL/android_hardware_qcom_audio" path="hardware/qcom/audio" remote="gh" revision="lineage-21.0" />
+  <project name="LineageOS-UL/android_hardware_qcom_gps" path="hardware/qcom/gps" remote="gh" revision="lineage-21.0" />
+  <!-- GCC 4.9 for the 3.10 kernel: LineageOS 24.0 dropped it (vendor/lineage 21fb2c0ccd,
+       brought back by patches/vendor/lineage/0001). -->
+  <project name="LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9" path="prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9" remote="gh" revision="lineage-19.1" clone-depth="1" />
+  <project name="LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9" path="prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9" remote="gh" revision="lineage-19.1" clone-depth="1" />
+  <!-- VoLTE: phh's IMS stack, krazey's LineageOS fork; submodules from apply-patches.sh. -->
+  <project name="krazey/ims" path="packages/apps/PhhIms" remote="gh" revision="a3fec01ebc4f51c39026565c4a451fef454637fa" />
+</manifest>
