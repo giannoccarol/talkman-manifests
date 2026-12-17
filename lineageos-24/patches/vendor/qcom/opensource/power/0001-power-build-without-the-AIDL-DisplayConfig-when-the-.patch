@@ -1,0 +1,78 @@
+From 14ef44ff501fecacd0621658f0b3058766004f33 Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 19:48:49 +0100
+Subject: [PATCH] power: build without the AIDL DisplayConfig when the display
+ HAL has none
+
+The ADPF session code only reads the supported refresh rates through
+vendor.qti.hardware.display.config.IDisplayConfig. Legacy display HALs (msm8994)
+do not provide it, so the module cannot link; drop the dependency and keep
+initSupportedFps() empty unless POWER_HAS_DISPLAY_CONFIG is defined.
+
+Change-Id: Ic5c8359ce3dae500903b69ffd750c615234d609e
+---
+ Android.bp           | 3 ---
+ PowerHintSession.cpp | 9 +++++++++
+ 2 files changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/Android.bp b/Android.bp
+index 6579bd3..9959544 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -74,9 +74,6 @@ cc_binary {
+     ] + select(soong_config_variable("qtidisplay", "libdisplayconfig_qti_namespace"), {
+         any @ flag_val: ["//" + flag_val + ":libdisplayconfig.qti"],
+         default: [],
+-    }) + select(soong_config_variable("qtidisplay", "headers_namespace"), {
+-        any @ flag_val: ["//" + flag_val + ":vendor.qti.hardware.display.config-V12-ndk"],
+-        default: [],
+     }),
+ 
+     static_libs: select(soong_config_variable("qtipower", "mode_ext_lib"), {
+diff --git a/PowerHintSession.cpp b/PowerHintSession.cpp
+index 0b04fee..b5dd907 100644
+--- a/PowerHintSession.cpp
++++ b/PowerHintSession.cpp
+@@ -6,7 +6,9 @@
+ #define LOG_TAG "QTI PowerHAL"
+ 
+ #include "PowerHintSession.h"
++#ifdef POWER_HAS_DISPLAY_CONFIG
+ #include <aidl/vendor/qti/hardware/display/config/IDisplayConfig.h>
++#endif
+ #include <android-base/logging.h>
+ #include <android/binder_manager.h>
+ #include <dlfcn.h>
+@@ -17,8 +19,10 @@
+ #include "performance.h"
+ #include "utils.h"
+ 
++#ifdef POWER_HAS_DISPLAY_CONFIG
+ using aidl::vendor::qti::hardware::display::config::DisplayType;
+ using aidl::vendor::qti::hardware::display::config::IDisplayConfig;
++#endif
+ 
+ #define VENDOR_FEEDBACK_WORKLOAD_TYPE 0x00001601
+ #define VENDOR_FEEDBACK_TOPAPP_NAME 0x00001611
+@@ -208,6 +212,7 @@ bool initTopAppInfo(std::string& topAppName) {
+ }
+ 
+ void initSupportedFps(std::vector<int32_t>& supportedFps) {
++#ifdef POWER_HAS_DISPLAY_CONFIG
+     ndk::SpAIBinder binder(AServiceManager_checkService(
+             "vendor.qti.hardware.display.config.IDisplayConfig/default"));
+     if (binder.get() == nullptr) {
+@@ -228,6 +233,10 @@ void initSupportedFps(std::vector<int32_t>& supportedFps) {
+     std::sort(supportedFps.begin(), supportedFps.end());
+     LOG(INFO) << "Supported display refresh rates: "
+               << printValues(supportedFps, static_cast<int>(supportedFps.size()));
++#else
++    (void)supportedFps;
++    LOG(INFO) << "DisplayConfig AIDL is not built in";
++#endif
+ }
+ 
+ PowerHintSessionImpl::PowerHintSessionImpl(int32_t tgid, int32_t uid,
+-- 
+2.56.1
+
