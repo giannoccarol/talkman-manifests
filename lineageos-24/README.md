@@ -3,7 +3,7 @@
 | Manifest | Phone | Status (2026-12-20) |
 |---|---|---|
 | `cityman_a17_manifest.xml` | Lumia 950 XL (cityman, MSM8994) | released, `lineage-24.0-20261220-cityman` |
-| `talkman_a17_manifest.xml` | Lumia 950 (talkman, MSM8992) | work in progress, never built; its device and vendor repositories are not published yet |
+| `talkman_a17_manifest.xml` | Lumia 950 (talkman, MSM8992) | work in progress, never built |
 
 Both use the same kernel branch (`lineage-24-cityman` of `android_kernel_mmo_msm8994`: its `Image.gz-dtb` carries
 the talkman and cityman DTBs) and the same patches. Only one of the two device trees can be in a tree at a time:

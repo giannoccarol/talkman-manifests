@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Local manifest for the talkman (Lumia 950) LineageOS 24.0 (Android 17) build.
-     Work in progress, never built: the talkman device and vendor repositories are
-     not published yet. Same kernel branch and patches as the cityman build
+     Work in progress, never built. Same kernel branch and patches as the cityman build
      (apply-patches.sh); only device and vendor change.
      Lumia 950 device, vendor and DT: Android4Lumia950 (djokcho, EpicLPer,
      sonic011gamer, j0sh1x and the community); credits in lineageos-24/README.md.
