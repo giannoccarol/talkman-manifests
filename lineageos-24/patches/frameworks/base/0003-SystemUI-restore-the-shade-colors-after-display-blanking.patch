@@ -1,0 +1,41 @@
+From 2e660b5ee902791d88053bffa9acb70fc3fcccbf Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 13:37:31 +0100
+Subject: [PATCH] SystemUI: restore the shade colors after display blanking
+
+On devices with config_displayBlanksAfterDoze, UNLOCKED.prepare() takes
+the blanking branch when coming from AOD: it sets black tints and skips
+the notification_shade_blur colors. The black behind tint then stays
+until the next theme change, so with blur unsupported the shade and the
+quick settings are drawn on a black scrim in the light theme, with dark
+header text that cannot be read.
+
+Give the UNLOCKED state its shade colors back once the blanking
+transition is over, as a theme change would.
+
+Change-Id: Iaf0ba1666101eb7f655d75b160bbd470a1402d94
+---
+ .../android/systemui/statusbar/phone/ScrimController.java  | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
+index 433bccf4c..ae1b27828 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
+@@ -1637,6 +1637,13 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
+                 mBlankingTransitionRunnable = null;
+                 mPendingFrameCallback = null;
+                 mBlankScreen = false;
++                if (Flags.notificationShadeBlur() && mState == ScrimState.UNLOCKED) {
++                    // After AOD, UNLOCKED.prepare() keeps the black blanking tints and skips the
++                    // shade colors, so the shade would be drawn on a black scrim until the next
++                    // theme change. The display is on again: give the shade colors back.
++                    mState.setShadePanelColor(getShadePanelColor());
++                    mState.setNotificationScrimColor(getNotificationsScrimColor());
++                }
+                 // Try again.
+                 updateScrims();
+             };
+-- 
+2.56.1
+
