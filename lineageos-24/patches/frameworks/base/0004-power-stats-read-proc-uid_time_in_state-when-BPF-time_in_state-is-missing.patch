@@ -1,0 +1,142 @@
+From 6affc3905cddd27da8f7acb523e08041b49f0988 Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 18:07:10 +0100
+Subject: [PATCH] power/stats: read /proc/uid_time_in_state when BPF
+ time_in_state is missing
+
+CpuTimeInStateCollector only reads the per-uid CPU times from the BPF
+time_in_state program. Kernels where BPF cannot attach to tracepoints
+(3.10 and the like) never load it, so the CPU was left out of the
+battery usage entirely. Those kernels still export the same cumulative
+per-uid times in /proc/uid_time_in_state, one value per scaling step
+of the CPU policies: read that file when the BPF data is missing.
+---
+ .../power/stats/CpuTimeInStateCollector.java  | 86 ++++++++++++++++++-
+ 1 file changed, 85 insertions(+), 1 deletion(-)
+
+diff --git a/services/core/java/com/android/server/power/stats/CpuTimeInStateCollector.java b/services/core/java/com/android/server/power/stats/CpuTimeInStateCollector.java
+index 025588f11..aba52a9b4 100644
+--- a/services/core/java/com/android/server/power/stats/CpuTimeInStateCollector.java
++++ b/services/core/java/com/android/server/power/stats/CpuTimeInStateCollector.java
+@@ -20,6 +20,7 @@ import android.hardware.power.stats.EnergyConsumerType;
+ import android.os.BatteryConsumer;
+ import android.os.Handler;
+ import android.os.PersistableBundle;
++import android.os.SystemClock;
+ import android.util.Slog;
+ import android.util.SparseArray;
+ 
+@@ -32,6 +33,10 @@ import com.android.internal.os.PowerProfile;
+ import com.android.internal.os.PowerStats;
+ import com.android.server.power.stats.format.CpuPowerStatsLayout;
+ 
++import java.io.BufferedReader;
++import java.io.File;
++import java.io.FileReader;
++import java.io.IOException;
+ import java.io.PrintWriter;
+ import java.util.Arrays;
+ import java.util.Locale;
+@@ -410,19 +415,98 @@ public class CpuTimeInStateCollector extends CpuPowerStatsCollector {
+ 
+     /**
+      * Native class that retrieves CPU stats from the kernel.
++     *
++     * Kernels where BPF cannot attach to tracepoints (3.10 and the like) have no
++     * BPF time_in_state, but still export cumulative per-uid times in
++     * /proc/uid_time_in_state: the header lists the frequencies of each CPU
++     * policy in order, one value per scaling step, in clock ticks of 10 ms.
++     * When the BPF data is missing, read that file instead.
+      */
+     public static class KernelCpuStatsReader {
++        private static final String PROC_UID_TIME_IN_STATE = "/proc/uid_time_in_state";
++        private static final long MS_PER_CLOCK_TICK = 10;
++
++        private boolean mUseProcFile;
++        private final SparseArray<long[]> mProcLastUidTimes = new SparseArray<>();
++        private long[] mProcTotalByScalingStep;
++
+         protected boolean isSupportedFeature() {
+-            return nativeIsSupportedFeature();
++            if (nativeIsSupportedFeature()) {
++                return true;
++            }
++            mUseProcFile = new File(PROC_UID_TIME_IN_STATE).canRead();
++            if (mUseProcFile) {
++                Slog.i(TAG, "No BPF CPU time in state, reading " + PROC_UID_TIME_IN_STATE);
++            }
++            return mUseProcFile;
+         }
+ 
+         protected long readCpuStats(KernelCpuStatsCallback callback,
+                 int[] scalingStepToPowerBracketMap, long lastUpdateTimestampNanos,
+                 long[] outCpuTimeByScalingStep, long[] tempForUidStats) {
++            if (mUseProcFile) {
++                return readProcFile(callback, scalingStepToPowerBracketMap,
++                        lastUpdateTimestampNanos, outCpuTimeByScalingStep, tempForUidStats);
++            }
+             return nativeReadCpuStats(callback, scalingStepToPowerBracketMap,
+                     lastUpdateTimestampNanos, outCpuTimeByScalingStep, tempForUidStats);
+         }
+ 
++        private long readProcFile(KernelCpuStatsCallback callback,
++                int[] scalingStepToPowerBracketMap, long lastUpdateTimestampNanos,
++                long[] outCpuTimeByScalingStep, long[] tempForUidStats) {
++            final int stepCount = outCpuTimeByScalingStep.length;
++            if (mProcTotalByScalingStep == null
++                    || mProcTotalByScalingStep.length != stepCount) {
++                mProcTotalByScalingStep = new long[stepCount];
++            }
++            try (BufferedReader reader =
++                         new BufferedReader(new FileReader(PROC_UID_TIME_IN_STATE))) {
++                String line = reader.readLine();
++                // The header must list one frequency per scaling step. The kernel
++                // leaves the file empty until it knows every CPU policy.
++                if (line == null || !line.startsWith("uid:")
++                        || line.substring(4).trim().split(" ").length != stepCount) {
++                    return lastUpdateTimestampNanos;
++                }
++                while ((line = reader.readLine()) != null) {
++                    int colon = line.indexOf(':');
++                    if (colon <= 0) {
++                        continue;
++                    }
++                    String[] values = line.substring(colon + 1).trim().split(" ");
++                    if (values.length != stepCount) {
++                        continue;
++                    }
++                    int uid = Integer.parseInt(line.substring(0, colon));
++                    long[] last = mProcLastUidTimes.get(uid);
++                    if (last == null) {
++                        last = new long[stepCount];
++                        mProcLastUidTimes.put(uid, last);
++                    }
++                    Arrays.fill(tempForUidStats, 0);
++                    for (int step = 0; step < stepCount; step++) {
++                        long timeMs = Long.parseLong(values[step]) * MS_PER_CLOCK_TICK;
++                        long delta = timeMs - last[step];
++                        if (delta > 0) {
++                            mProcTotalByScalingStep[step] += delta;
++                        }
++                        last[step] = timeMs;
++                        int bracket = scalingStepToPowerBracketMap[step];
++                        if (bracket >= 0 && bracket < tempForUidStats.length) {
++                            tempForUidStats[bracket] += timeMs;
++                        }
++                    }
++                    callback.processUidStats(uid, tempForUidStats);
++                }
++            } catch (IOException | NumberFormatException e) {
++                Slog.w(TAG, "Cannot read " + PROC_UID_TIME_IN_STATE, e);
++                return lastUpdateTimestampNanos;
++            }
++            System.arraycopy(mProcTotalByScalingStep, 0, outCpuTimeByScalingStep, 0, stepCount);
++            return SystemClock.elapsedRealtimeNanos();
++        }
++
+         protected native boolean nativeIsSupportedFeature();
+ 
+         protected native long nativeReadCpuStats(KernelCpuStatsCallback callback,
+-- 
+2.56.1
+
