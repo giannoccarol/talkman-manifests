@@ -3,6 +3,8 @@
      Work in progress, never built: the talkman device and vendor repositories are
      not published yet. Same kernel branch and patches as the cityman build
      (apply-patches.sh); only device and vendor change.
+     Lumia 950 device, vendor and DT: Android4Lumia950 (djokcho, EpicLPer,
+     sonic011gamer, j0sh1x and the community); credits in lineageos-24/README.md.
      msm8994 HALs: davigamer987, now dvg987 (OnePlus 2 Android 16 port). -->
 <manifest>
   <remote name="gh" fetch="https://github.com/" />
