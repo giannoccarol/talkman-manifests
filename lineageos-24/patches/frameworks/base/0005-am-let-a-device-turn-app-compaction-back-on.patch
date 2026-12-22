@@ -1,0 +1,26 @@
+From b3ca169306118863e162a74d7d75e229e8d3a48f Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 08:46:03 +0100
+Subject: [PATCH] am: let a device turn app compaction back on
+
+Kernels with process_madvise() set ro.config.app_compaction=true.
+
+Change-Id: Id8327b73a3b717178b21b0db75151599076963ff
+---
+ .../core/java/com/android/server/am/CachedAppOptimizer.java    | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/services/core/java/com/android/server/am/CachedAppOptimizer.java b/services/core/java/com/android/server/am/CachedAppOptimizer.java
+index dcc3765b7..25812e8dc 100644
+--- a/services/core/java/com/android/server/am/CachedAppOptimizer.java
++++ b/services/core/java/com/android/server/am/CachedAppOptimizer.java
+@@ -310,7 +310,8 @@ public class CachedAppOptimizer {
+     @VisibleForTesting static final boolean ENABLE_SHARED_AND_CODE_COMPACT = false;
+ 
+     // Defaults for phenotype flags.
+-    @VisibleForTesting static final boolean DEFAULT_USE_COMPACTION = false;
++    @VisibleForTesting static final boolean DEFAULT_USE_COMPACTION =
++            android.os.SystemProperties.getBoolean("ro.config.app_compaction", false);
+     @VisibleForTesting static final boolean DEFAULT_USE_FREEZER = true;
+     @VisibleForTesting static final long DEFAULT_COMPACT_THROTTLE_1 = 5_000;
+     @VisibleForTesting static final long DEFAULT_COMPACT_THROTTLE_2 = 10_000;
