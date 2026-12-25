@@ -1,0 +1,31 @@
+From cf44af356c69df66deed93adbf3a5a411388e913 Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 15:14:42 +0100
+Subject: [PATCH] Updater: Follow the redirects of the update list
+
+The list of a device can be a file of its GitHub releases: the address of the
+latest release answers with a redirect, and that one with another. Take them as
+long as they stay on HTTPS.
+
+Change-Id: Ic5a0a720a25ac531f68cdb885b03f5d8762acbe9
+---
+ .../updater/data/source/network/UpdatesNetworkDataSource.kt    | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt b/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt
+index 2f1407f..cb9c6a2 100644
+--- a/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt
++++ b/app/src/main/java/org/lineageos/updater/data/source/network/UpdatesNetworkDataSource.kt
+@@ -30,7 +30,8 @@ class UpdatesNetworkDataSource(private val context: Context) {
+ 
+     private val client = OkHttpClient.Builder()
+         .callTimeout(10, TimeUnit.SECONDS)
+-        .followRedirects(false)
++        // The files of a GitHub release are behind redirects. Never leave HTTPS.
++        .followSslRedirects(false)
+         .build()
+ 
+     fun fetchUpdates(): List<NetworkUpdate> {
+-- 
+2.56.1
+
