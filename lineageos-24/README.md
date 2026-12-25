@@ -28,8 +28,9 @@ its header lists the legacy patches it skips and why. The projects and most patc
 explained in `../lineageos-23/README.md`. New for 24.0: GCC 4.9 prebuilts and `vendor/lineage/0001` (24.0 dropped
 GCC for kernels), `hardware/qcom-caf/bt` `lineage-23.2-caf` (dropped from the 24.0 manifest),
 `vendor/qcom/opensource/power/0001` (no AIDL DisplayConfig on legacy display HALs), the forward ports
-`frameworks/base/0102` and `hardware/qcom-caf/common/0101`, and `frameworks/base/0003` (shade colours after display
-blanking).
+`frameworks/base/0102` and `hardware/qcom-caf/common/0101`, `frameworks/base/0003` (shade colours after display
+blanking), and `packages/modules/Permission/0001` (Google Play services crashed on a safety source that only Google's
+own module declares; reported by EpicLPer).
 
 ## Credits
 

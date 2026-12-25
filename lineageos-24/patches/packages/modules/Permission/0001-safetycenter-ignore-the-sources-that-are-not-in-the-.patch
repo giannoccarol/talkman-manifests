@@ -1,0 +1,38 @@
+From f6124f51a9f2e9950c0c97c3436927ab961c9572 Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 22:56:02 +0100
+Subject: [PATCH] safetycenter: ignore the sources that are not in the
+ configuration
+
+Google Play services reports the state of sources, such as
+AdvancedProtection, that only the configuration of Google's own module
+has. The exception it gets back is not caught there, and the whole of
+Play services crashes and starts again.
+
+Drop those reports with a line in the log instead: the caller gets the
+same answer as for a source that is switched off.
+
+Change-Id: I240fffe6593de747b13f0a1f39dfb6d12b7b18b5
+---
+ .../android/safetycenter/data/SafetySourceDataValidator.java | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/service/java/com/android/safetycenter/data/SafetySourceDataValidator.java b/service/java/com/android/safetycenter/data/SafetySourceDataValidator.java
+index 4b74b04..48ace1f 100644
+--- a/service/java/com/android/safetycenter/data/SafetySourceDataValidator.java
++++ b/service/java/com/android/safetycenter/data/SafetySourceDataValidator.java
+@@ -82,7 +82,10 @@ final class SafetySourceDataValidator {
+         SafetyCenterConfigReader.ExternalSafetySource externalSafetySource =
+                 mSafetyCenterConfigReader.getExternalSafetySource(safetySourceId, packageName);
+         if (externalSafetySource == null) {
+-            throw new IllegalArgumentException("Unexpected safety source: " + safetySourceId);
++            // Play services also reports sources that only the configuration of Google's own
++            // module has, and it does not catch the exception: it crashes every time.
++            Log.w(TAG, "Ignored unexpected safety source: " + safetySourceId);
++            return false;
+         }
+ 
+         SafetySource safetySource = externalSafetySource.getSafetySource();
+-- 
+2.56.1
+
