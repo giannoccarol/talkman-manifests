@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Local manifest for the talkman (Lumia 950) LineageOS 24.0 (Android 17) build.
-     Work in progress, never built. Same kernel branch and patches as the cityman build
-     (apply-patches.sh); only device and vendor change.
+     Same kernel branch and patches as the cityman build (apply-patches.sh): device and
+     vendor change, and timekeep, which no longer loses a second at every boot.
      Lumia 950 device, vendor and DT: Android4Lumia950 (djokcho, EpicLPer,
      sonic011gamer, j0sh1x and the community); credits in lineageos-24/README.md.
      msm8994 HALs: davigamer987, now dvg987 (OnePlus 2 Android 16 port). -->
@@ -15,7 +15,7 @@
   <project name="dvg987/hardware_qcom_display" path="hardware/qcom-caf/msm8994/display" remote="gh" revision="lineage-23.0-caf-msm8994" />
   <project name="dvg987/hardware_qcom_audio" path="hardware/qcom-caf/msm8994/audio" remote="gh" revision="lineage-23.0-caf-msm8994" />
   <project name="dvg987/hardware_qcom_media" path="hardware/qcom-caf/msm8994/media" remote="gh" revision="lineage-23.0-caf-msm8994" />
-  <project name="LineageOS/android_hardware_sony_timekeep" path="hardware/sony/timekeep" remote="gh" revision="lineage-24.0" />
+  <project name="giannoccarol/android_hardware_sony_timekeep" path="hardware/sony/timekeep" remote="gh" revision="lineage-24-cityman" />
   <!-- Legacy support patches exist only for 23.2: apply-patches.sh tries them on 24.0. -->
   <project name="Ultra-Legacy-Hippeastrum/legacy_support_patches" path="legacy_support_patches" remote="gh" revision="lineage-23.2" />
   <project name="Ultra-Legacy-Hippeastrum/android_device_qcom_sepolicy" path="device/qcom/sepolicy-legacy" remote="gh" revision="lineage-23.2-legacy" />

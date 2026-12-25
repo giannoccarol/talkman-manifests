@@ -1,9 +1,9 @@
 # cityman and talkman — LineageOS 24.0 (Android 17) manifests
 
-| Manifest | Phone | Status (2026-12-20) |
+| Manifest | Phone | Status (2026-12-25) |
 |---|---|---|
-| `cityman_a17_manifest.xml` | Lumia 950 XL (cityman, MSM8994) | released, `lineage-24.0-20261220-cityman` |
-| `talkman_a17_manifest.xml` | Lumia 950 (talkman, MSM8992) | work in progress, never built |
+| `cityman_a17_manifest.xml` | Lumia 950 XL (cityman, MSM8994) | released, `lineage-24.0-20261221-cityman` |
+| `talkman_a17_manifest.xml` | Lumia 950 (talkman, MSM8992) | released, `lineage-24.0-20261223-talkman` |
 
 Both use the same kernel branch (`lineage-24-cityman` of `android_kernel_mmo_msm8994`: its `Image.gz-dtb` carries
 the talkman and cityman DTBs) and the same patches. Only one of the two device trees can be in a tree at a time:
