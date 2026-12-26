@@ -1,0 +1,53 @@
+From 69be3055fc302cd7bd3fb87bb25f8f805bf3e290 Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 21:20:21 +0100
+Subject: [PATCH] bluetooth: Don't answer a new client with the state of a dead
+ one
+
+When the Bluetooth process dies while initialize() is still opening the
+interface, which takes three seconds on a QCA6174, the proxy forgets it
+without closing us. The next client then got ALREADY_INITIALIZED, which
+makes the stack abort, and the interface was opened again for that dead
+client: from there every start of Bluetooth failed until the phone was
+restarted. Turning Bluetooth off and on within half a second is enough.
+
+Close what the dead client left and go on with the new one. A second
+client is refused by the proxy already. Also don't go on without an
+interface when it can't be opened.
+
+Change-Id: I1cd47f756d20b1cb54c37b8be17a2b96bb60974a
+---
+ bluetooth/aidl/default/BluetoothHci.cpp | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/bluetooth/aidl/default/BluetoothHci.cpp b/bluetooth/aidl/default/BluetoothHci.cpp
+index f644380..8db6959 100644
+--- a/bluetooth/aidl/default/BluetoothHci.cpp
++++ b/bluetooth/aidl/default/BluetoothHci.cpp
+@@ -153,9 +153,13 @@ void BluetoothHci::initialize(const std::shared_ptr<hal::IBluetoothHciCallbacks>
+     }
+ 
+     if (old_state != HalState::READY) {
+-        ALOGE("initialize: Unexpected State %d", static_cast<int>(old_state));
++        // The proxy in front of us refuses a second client while the first one is alive. So the first
++        // one died while the interface was starting, and nobody closed it: make room for the new one.
++        // Reporting ALREADY_INITIALIZED would only make the stack abort, again at every start.
++        ALOGW("initialize: Unexpected State %d, closing", static_cast<int>(old_state));
+         close();
+-        cb->initializationComplete(Status::ALREADY_INITIALIZED);
++        std::lock_guard<std::mutex> guard(mStateMutex);
++        mState = HalState::INITIALIZING;
+     }
+ 
+     mCb = cb;
+@@ -169,6 +173,7 @@ void BluetoothHci::initialize(const std::shared_ptr<hal::IBluetoothHciCallbacks>
+         if (mFd < 0) {
+             mState = HalState::READY;
+             cb->initializationComplete(Status::UNABLE_TO_OPEN_INTERFACE);
++            return;
+         }
+     }
+ 
+-- 
+2.56.1
+
