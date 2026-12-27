@@ -1,0 +1,84 @@
+From d5b5ae7e16fe71616e415a2139ca9a73da1d356e Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 12:08:19 +0100
+Subject: [PATCH] SystemUI: lay out only the dots when a PIN digit is typed
+
+The view of the dots is as big as its parent whatever it holds, but adding or
+removing a dot laid out the whole keypad again. Lay out the dots alone.
+
+Change-Id: Icb5a3732d4fb0151f636ca422c8728e771ee9e65
+---
+ .../keyguard/PinShapeNonHintingView.java      | 43 ++++++++++++++++---
+ 1 file changed, 37 insertions(+), 6 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/keyguard/PinShapeNonHintingView.java b/packages/SystemUI/src/com/android/keyguard/PinShapeNonHintingView.java
+index a7cebc3d2..e8ffed449 100644
+--- a/packages/SystemUI/src/com/android/keyguard/PinShapeNonHintingView.java
++++ b/packages/SystemUI/src/com/android/keyguard/PinShapeNonHintingView.java
+@@ -58,6 +58,7 @@ public class PinShapeNonHintingView extends LinearLayout implements PinShapeInpu
+     private final PinShapeAdapter mPinShapeAdapter;
+     private ValueAnimator mValueAnimator;
+     private Rect mFirstChildVisibleRect = new Rect();
++    private boolean mChangingDots = false;
+     public PinShapeNonHintingView(Context context, AttributeSet attrs) {
+         super(context, attrs);
+         mPinShapeAdapter = new PinShapeAdapter(context);
+@@ -100,11 +101,39 @@ public class PinShapeNonHintingView extends LinearLayout implements PinShapeInpu
+         if (pinDot.getDrawable() instanceof AnimatedVectorDrawable) {
+             ((AnimatedVectorDrawable) pinDot.getDrawable()).start();
+         }
+-        TransitionManager.beginDelayedTransition(this, new PinShapeViewTransition());
+-        addView(pinDot);
++        changeDots(() -> {
++            TransitionManager.beginDelayedTransition(this, new PinShapeViewTransition());
++            addView(pinDot);
++        });
+         mPosition++;
+     }
+ 
++    /**
++     * Changes the dots and lays them out at once. This view is as big as its parent whatever it
++     * holds, while a layout pass solves the constraints of the whole keypad again at every digit.
++     */
++    private void changeDots(Runnable change) {
++        if (!isLaidOut() || isLayoutRequested()) {
++            change.run();
++            return;
++        }
++        mChangingDots = true;
++        change.run();
++        mChangingDots = false;
++        measure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY),
++                MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.EXACTLY));
++        layout(getLeft(), getTop(), getRight(), getBottom());
++    }
++
++    @Override
++    public void requestLayout() {
++        if (mChangingDots) {
++            forceLayout();
++        } else {
++            super.requestLayout();
++        }
++    }
++
+     private void appendAnyNewDigits() {
+         mIsAnimatingReset = false;
+         for (int i = 0; i < mDelayedAppend; i++) {
+@@ -134,10 +163,12 @@ public class PinShapeNonHintingView extends LinearLayout implements PinShapeInpu
+             @Override
+             public void onAnimationEnd(Animator animation) {
+                 super.onAnimationEnd(animation);
+-                TransitionManager.beginDelayedTransition(
+-                        PinShapeNonHintingView.this,
+-                        new PinShapeViewTransition());
+-                removeView(pinDot);
++                changeDots(() -> {
++                    TransitionManager.beginDelayedTransition(
++                            PinShapeNonHintingView.this,
++                            new PinShapeViewTransition());
++                    removeView(pinDot);
++                });
+             }
+         });
+         mValueAnimator.setDuration(PasswordTextView.DISAPPEAR_DURATION);

@@ -1,0 +1,39 @@
+From 70b262537eef4467246feb3d743178217d036536 Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 12:08:18 +0100
+Subject: [PATCH] SystemUI: animate the digits of the PIN pad without a
+ layout pass
+
+setTextScaleX() asks for a layout pass at every frame of the press
+animation, and each pass solves the constraints of the whole keypad. A scale
+of the view looks the same and costs nothing.
+
+Change-Id: I2bff173c24915029dede179dab282057d6be543c
+---
+ .../SystemUI/src/com/android/keyguard/NumPadAnimator.java   | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/keyguard/NumPadAnimator.java b/packages/SystemUI/src/com/android/keyguard/NumPadAnimator.java
+index 0d246b524..c29a89302 100644
+--- a/packages/SystemUI/src/com/android/keyguard/NumPadAnimator.java
++++ b/packages/SystemUI/src/com/android/keyguard/NumPadAnimator.java
+@@ -222,7 +222,8 @@ class NumPadAnimator {
+             expandTextScaleAnimator.setDuration(Animation.expansionDuration);
+             expandTextScaleAnimator.addUpdateListener(valueAnimator -> {
+                 if (mDigitTextView != null) {
+-                    mDigitTextView.setTextScaleX((Float) valueAnimator.getAnimatedValue());
++                    // Same look as setTextScaleX, which asks for a layout pass at every frame.
++                    mDigitTextView.setScaleX((Float) valueAnimator.getAnimatedValue());
+                 }
+             });
+             expandAnimators.add(expandTextScaleAnimator);
+@@ -272,7 +273,8 @@ class NumPadAnimator {
+             contractTextScaleAnimator.setDuration(Animation.contractionDuration);
+             contractTextScaleAnimator.addUpdateListener(valueAnimator -> {
+                 if (mDigitTextView != null) {
+-                    mDigitTextView.setTextScaleX((Float) valueAnimator.getAnimatedValue());
++                    // Same look as setTextScaleX, which asks for a layout pass at every frame.
++                    mDigitTextView.setScaleX((Float) valueAnimator.getAnimatedValue());
+                 }
+             });
+             contractAnimators.add(contractTextScaleAnimator);

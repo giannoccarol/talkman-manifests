@@ -1,0 +1,321 @@
+From 786e39c5ffd12ead50520e4cf47e4ccdb969b833 Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 12:08:19 +0100
+Subject: [PATCH] SystemUI: load the scene of the lock screen pads only
+ when needed
+
+MotionLayout solves the constraints three or four times per layout pass while a
+scene is loaded, 14 to 20 ms each on a slow CPU: typing a PIN fast drops
+frames. The scenes only describe the split and the half folded layouts, so load
+them the first time one of those is asked for.
+
+Without a scene the children as wide as their parent are measured on the screen
+instead of on the maximum width of the layout: constrain both their sides.
+
+Change-Id: If477734c7708cc681c2c74e38e0a53e1fc1a8a81
+---
+ .../layout/keyguard_password_motion_layout.xml | 11 +++++++----
+ .../layout/keyguard_pattern_motion_layout.xml  | 11 +++++++----
+ .../layout/keyguard_pin_motion_layout.xml      | 11 +++++++----
+ .../android/keyguard/KeyguardInputView.java    | 18 ++++++++++++++++++
+ .../com/android/keyguard/KeyguardPINView.java  | 15 +++++++++++----
+ .../android/keyguard/KeyguardPasswordView.java | 10 ++++++++--
+ .../android/keyguard/KeyguardPatternView.java  | 15 +++++++++++----
+ 7 files changed, 69 insertions(+), 22 deletions(-)
+
+diff --git a/packages/SystemUI/res-keyguard/layout/keyguard_password_motion_layout.xml b/packages/SystemUI/res-keyguard/layout/keyguard_password_motion_layout.xml
+index c7f320c69..c21cc5aca 100644
+--- a/packages/SystemUI/res-keyguard/layout/keyguard_password_motion_layout.xml
++++ b/packages/SystemUI/res-keyguard/layout/keyguard_password_motion_layout.xml
+@@ -40,8 +40,7 @@
+         android:clipChildren="false"
+         android:clipToPadding="false"
+         android:layoutDirection="ltr"
+-        android:orientation="vertical"
+-        androidprv:layoutDescription="@xml/keyguard_password_scene">
++        android:orientation="vertical">
+ 
+         <!-- Guideline need to align password right of centre,
+         when on small screen landscape layout -->
+@@ -54,12 +53,14 @@
+ 
+         <LinearLayout
+             android:id="@+id/keyguard_bouncer_message_container"
+-            android:layout_width="match_parent"
++            android:layout_width="0dp"
+             android:layout_height="wrap_content"
+             android:clipChildren="false"
+             android:clipToPadding="false"
+             android:layoutDirection="ltr"
+             android:orientation="vertical"
++            androidprv:layout_constraintStart_toStartOf="parent"
++            androidprv:layout_constraintEnd_toEndOf="parent"
+             androidprv:layout_constraintTop_toTopOf="parent">
+ 
+             <include layout="@layout/keyguard_bouncer_message_area" />
+@@ -121,10 +122,12 @@
+         <include
+             android:id="@+id/keyguard_selector_fade_container"
+             layout="@layout/keyguard_eca"
+-            android:layout_width="match_parent"
++            android:layout_width="0dp"
+             android:layout_height="wrap_content"
+             android:layout_marginBottom="12dp"
+             android:orientation="vertical"
++            androidprv:layout_constraintStart_toStartOf="parent"
++            androidprv:layout_constraintEnd_toEndOf="parent"
+             androidprv:layout_constraintBottom_toBottomOf="parent" />
+ 
+     </androidx.constraintlayout.motion.widget.MotionLayout>
+diff --git a/packages/SystemUI/res-keyguard/layout/keyguard_pattern_motion_layout.xml b/packages/SystemUI/res-keyguard/layout/keyguard_pattern_motion_layout.xml
+index 6cbe96a8c..865a85244 100644
+--- a/packages/SystemUI/res-keyguard/layout/keyguard_pattern_motion_layout.xml
++++ b/packages/SystemUI/res-keyguard/layout/keyguard_pattern_motion_layout.xml
+@@ -41,8 +41,7 @@
+         android:clipToPadding="false"
+         android:layoutDirection="ltr"
+         android:orientation="vertical"
+-        android:maxWidth = "@dimen/biometric_auth_pattern_view_max_size"
+-        androidprv:layoutDescription="@xml/keyguard_pattern_scene">
++        android:maxWidth = "@dimen/biometric_auth_pattern_view_max_size">
+ 
+         <!-- Guideline need to align pattern right of centre,
+         when on small screen landscape layout -->
+@@ -55,12 +54,14 @@
+ 
+         <LinearLayout
+             android:id="@+id/keyguard_bouncer_message_container"
+-            android:layout_width="match_parent"
++            android:layout_width="0dp"
+             android:layout_height="wrap_content"
+             android:clipChildren="false"
+             android:clipToPadding="false"
+             android:layoutDirection="ltr"
+             android:orientation="vertical"
++            androidprv:layout_constraintStart_toStartOf="parent"
++            androidprv:layout_constraintEnd_toEndOf="parent"
+             androidprv:layout_constraintTop_toTopOf="parent">
+ 
+             <include layout="@layout/keyguard_bouncer_message_area" />
+@@ -99,11 +100,13 @@
+         <include
+             android:id="@+id/keyguard_selector_fade_container"
+             layout="@layout/keyguard_eca"
+-            android:layout_width="match_parent"
++            android:layout_width="0dp"
+             android:layout_height="wrap_content"
+             android:layout_marginBottom="@dimen/keyguard_eca_bottom_margin"
+             android:layout_marginTop="@dimen/keyguard_eca_top_margin"
+             android:orientation="vertical"
++            androidprv:layout_constraintStart_toStartOf="parent"
++            androidprv:layout_constraintEnd_toEndOf="parent"
+             androidprv:layout_constraintBottom_toBottomOf="parent"
+             androidprv:layout_constraintTop_toBottomOf="@+id/lockPatternView" />
+ 
+diff --git a/packages/SystemUI/res-keyguard/layout/keyguard_pin_motion_layout.xml b/packages/SystemUI/res-keyguard/layout/keyguard_pin_motion_layout.xml
+index 33eab179c..d979c8591 100644
+--- a/packages/SystemUI/res-keyguard/layout/keyguard_pin_motion_layout.xml
++++ b/packages/SystemUI/res-keyguard/layout/keyguard_pin_motion_layout.xml
+@@ -39,7 +39,6 @@
+         android:clipToPadding="false"
+         android:layoutDirection="ltr"
+         android:orientation="vertical"
+-        androidprv:layoutDescription="@xml/keyguard_pin_scene"
+         android:layout_gravity="center_horizontal">
+ 
+         <!-- Guideline need to align PIN pad left of centre,
+@@ -62,12 +61,14 @@
+ 
+         <LinearLayout
+             android:id="@+id/keyguard_bouncer_message_container"
+-            android:layout_width="match_parent"
++            android:layout_width="0dp"
+             android:layout_height="wrap_content"
+             android:clipChildren="false"
+             android:clipToPadding="false"
+             android:layoutDirection="ltr"
+             android:orientation="vertical"
++            androidprv:layout_constraintStart_toStartOf="parent"
++            androidprv:layout_constraintEnd_toEndOf="parent"
+             androidprv:layout_constraintTop_toTopOf="parent">
+ 
+             <include layout="@layout/keyguard_bouncer_message_area" />
+@@ -89,7 +90,7 @@
+           fine. -->
+         <com.android.keyguard.AlphaOptimizedRelativeLayout
+             android:id="@+id/row0"
+-            android:layout_width="match_parent"
++            android:layout_width="0dp"
+             android:layout_height="wrap_content"
+             android:paddingBottom="@dimen/num_pad_entry_row_margin_bottom"
+             androidprv:layout_constraintBottom_toTopOf="@id/key1"
+@@ -233,11 +234,13 @@
+         <include
+             android:id="@+id/keyguard_selector_fade_container"
+             layout="@layout/keyguard_eca"
+-            android:layout_width="match_parent"
++            android:layout_width="0dp"
+             android:layout_height="wrap_content"
+             android:layout_marginBottom="@dimen/keyguard_eca_bottom_margin"
+             android:layout_marginTop="@dimen/keyguard_eca_top_margin"
+             android:orientation="vertical"
++            androidprv:layout_constraintStart_toStartOf="parent"
++            androidprv:layout_constraintEnd_toEndOf="parent"
+             androidprv:layout_constraintBottom_toBottomOf="parent"
+             androidprv:layout_constraintTop_toBottomOf="@+id/flow1" />
+ 
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardInputView.java b/packages/SystemUI/src/com/android/keyguard/KeyguardInputView.java
+index 38c84954a..1d6e1a03b 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardInputView.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardInputView.java
+@@ -25,7 +25,10 @@ import android.view.View;
+ import android.widget.LinearLayout;
+ 
+ import androidx.annotation.CallSuper;
++import androidx.annotation.IdRes;
+ import androidx.annotation.Nullable;
++import androidx.annotation.XmlRes;
++import androidx.constraintlayout.motion.widget.MotionLayout;
+ 
+ import com.android.internal.jank.InteractionJankMonitor;
+ import com.android.systemui.res.R;
+@@ -71,6 +74,21 @@ public abstract class KeyguardInputView extends LinearLayout {
+         //Unless overridden, never update constrains (keeping default portrait constraints)
+     }
+ 
++    /**
++     * Gets {@code layout} ready to be asked for {@code state}, loading its scene if needed.
++     * While a scene is loaded, every layout pass solves the constraints of its start and of its end
++     * as well, and on a slow CPU that is several frames for each digit of a PIN. The layouts are
++     * inflated as {@code single_constraints}: until something else is wanted they need no scene.
++     *
++     * @return whether the layout has a scene; without one it already is in {@code state}
++     */
++    static boolean loadMotionScene(MotionLayout layout, @XmlRes int scene, @IdRes int state) {
++        if (layout.getConstraintSetIds() == null && state != R.id.single_constraints) {
++            layout.loadLayoutDescription(scene);
++        }
++        return layout.getConstraintSetIds() != null;
++    }
++
+     protected AnimatorListenerAdapter getAnimationListener(int cuj) {
+         return new AnimatorListenerAdapter() {
+             private boolean mIsCancel;
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardPINView.java b/packages/SystemUI/src/com/android/keyguard/KeyguardPINView.java
+index 4bfb3b30f..1246fa683 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardPINView.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardPINView.java
+@@ -216,11 +216,18 @@ public class KeyguardPINView extends KeyguardPinBasedInputView {
+     }
+ 
+     private void transitionToMotionLayoutState(int state) {
+-        if (mContainerMotionLayout.getCurrentState() != state) {
++        if (loadMotionScene(mContainerMotionLayout, R.xml.keyguard_pin_scene, state)
++                && mContainerMotionLayout.getCurrentState() != state) {
+             mContainerMotionLayout.transitionToState(state);
+         }
+     }
+ 
++    private void jumpToMotionLayoutState(int state) {
++        if (loadMotionScene(mContainerMotionLayout, R.xml.keyguard_pin_scene, state)) {
++            mContainerMotionLayout.jumpToState(state);
++        }
++    }
++
+     /** Updates the keyguard view's constraints (single or split constraints).
+      *  Split constraints are only used for small landscape screens.
+      *  Only called when flag LANDSCAPE_ENABLE_LOCKSCREEN is enabled. */
+@@ -231,7 +238,7 @@ public class KeyguardPINView extends KeyguardPinBasedInputView {
+         mAlreadyUsingSplitBouncer = useSplitBouncer;
+ 
+         if (useSplitBouncer) {
+-            mContainerMotionLayout.jumpToState(R.id.split_constraints);
++            jumpToMotionLayoutState(R.id.split_constraints);
+             mContainerMotionLayout.setMaxWidth(Integer.MAX_VALUE);
+         } else {
+             boolean useHalfFoldedConstraints =
+@@ -240,9 +247,9 @@ public class KeyguardPINView extends KeyguardPinBasedInputView {
+                             == ORIENTATION_PORTRAIT;
+ 
+             if (useHalfFoldedConstraints) {
+-                mContainerMotionLayout.jumpToState(R.id.half_folded_single_constraints);
++                jumpToMotionLayoutState(R.id.half_folded_single_constraints);
+             } else {
+-                mContainerMotionLayout.jumpToState(R.id.single_constraints);
++                jumpToMotionLayoutState(R.id.single_constraints);
+             }
+             mContainerMotionLayout.setMaxWidth(getResources()
+                     .getDimensionPixelSize(R.dimen.keyguard_security_width));
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardPasswordView.java b/packages/SystemUI/src/com/android/keyguard/KeyguardPasswordView.java
+index 413e52597..da3e52470 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardPasswordView.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardPasswordView.java
+@@ -156,15 +156,21 @@ public class KeyguardPasswordView extends KeyguardAbsKeyInputView {
+     protected void updateConstraints(boolean useSplitBouncer) {
+         mAlreadyUsingSplitBouncer = useSplitBouncer;
+         if (useSplitBouncer) {
+-            mContainerMotionLayout.jumpToState(R.id.split_constraints);
++            jumpToMotionLayoutState(R.id.split_constraints);
+             mContainerMotionLayout.setMaxWidth(Integer.MAX_VALUE);
+         } else {
+-            mContainerMotionLayout.jumpToState(R.id.single_constraints);
++            jumpToMotionLayoutState(R.id.single_constraints);
+             mContainerMotionLayout.setMaxWidth(getResources()
+                     .getDimensionPixelSize(R.dimen.keyguard_security_width));
+         }
+     }
+ 
++    private void jumpToMotionLayoutState(int state) {
++        if (loadMotionScene(mContainerMotionLayout, R.xml.keyguard_password_scene, state)) {
++            mContainerMotionLayout.jumpToState(state);
++        }
++    }
++
+     @Override
+     protected void onFinishInflate() {
+         super.onFinishInflate();
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardPatternView.java b/packages/SystemUI/src/com/android/keyguard/KeyguardPatternView.java
+index 8f8bcf273..88a8e1f63 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardPatternView.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardPatternView.java
+@@ -189,11 +189,18 @@ public class KeyguardPatternView extends KeyguardInputView
+     }
+ 
+     private void transitionToMotionLayoutState(int state) {
+-        if (mContainerMotionLayout.getCurrentState() != state) {
++        if (loadMotionScene(mContainerMotionLayout, R.xml.keyguard_pattern_scene, state)
++                && mContainerMotionLayout.getCurrentState() != state) {
+             mContainerMotionLayout.transitionToState(state);
+         }
+     }
+ 
++    private void jumpToMotionLayoutState(int state) {
++        if (loadMotionScene(mContainerMotionLayout, R.xml.keyguard_pattern_scene, state)) {
++            mContainerMotionLayout.jumpToState(state);
++        }
++    }
++
+     /**
+      * Updates the keyguard view's constraints (single or split constraints).
+      * Split constraints are only used for small landscape screens.
+@@ -206,7 +213,7 @@ public class KeyguardPatternView extends KeyguardInputView
+         mAlreadyUsingSplitBouncer = useSplitBouncer;
+ 
+         if (useSplitBouncer) {
+-            mContainerMotionLayout.jumpToState(R.id.split_constraints);
++            jumpToMotionLayoutState(R.id.split_constraints);
+             mContainerMotionLayout.setMaxWidth(Integer.MAX_VALUE);
+         } else {
+             boolean useHalfFoldedConstraints =
+@@ -215,9 +222,9 @@ public class KeyguardPatternView extends KeyguardInputView
+                             == ORIENTATION_PORTRAIT;
+ 
+             if (useHalfFoldedConstraints) {
+-                mContainerMotionLayout.jumpToState(R.id.half_folded_single_constraints);
++                jumpToMotionLayoutState(R.id.half_folded_single_constraints);
+             } else {
+-                mContainerMotionLayout.jumpToState(R.id.single_constraints);
++                jumpToMotionLayoutState(R.id.single_constraints);
+             }
+             mContainerMotionLayout.setMaxWidth(getResources()
+                     .getDimensionPixelSize(R.dimen.biometric_auth_pattern_view_max_size));
