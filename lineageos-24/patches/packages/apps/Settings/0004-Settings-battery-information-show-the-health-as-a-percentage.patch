@@ -1,0 +1,68 @@
+From 4024bdd34b4b27134a922b94f8caa180a08087aa Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 12:11:33 +0100
+Subject: [PATCH] Settings: battery information: show the health as a
+ percentage too
+
+The health line only had a word that comes from the charger, such as
+"Good", also for a battery that has lost a third of its capacity. When the
+kernel knows how much the battery still holds, add the percentage of a new
+one next to the word.
+
+Change-Id: I024920c27afa36495bf3e17d5523705ac9eb6d90
+---
+ res/values/cm_strings.xml                      |  1 +
+ .../BatteryHealthPreferenceController.java     | 18 ++++++++++++++++++
+ 2 files changed, 19 insertions(+)
+
+diff --git a/res/values/cm_strings.xml b/res/values/cm_strings.xml
+index 8b8d9ff..a8fff21 100644
+--- a/res/values/cm_strings.xml
++++ b/res/values/cm_strings.xml
+@@ -158,6 +158,7 @@
+ 
+     <!-- Battery Info: Health -->
+     <string name="battery_health">Health</string>
++    <string name="battery_health_summary" translatable="false">%1$s (%2$s)</string>
+     <string name="battery_health_good">Good</string>
+     <string name="battery_health_overheat">Overheat</string>
+     <string name="battery_health_dead">Dead</string>
+diff --git a/src/com/android/settings/deviceinfo/batteryinfo/BatteryHealthPreferenceController.java b/src/com/android/settings/deviceinfo/batteryinfo/BatteryHealthPreferenceController.java
+index 71825f8..41d49c6 100644
+--- a/src/com/android/settings/deviceinfo/batteryinfo/BatteryHealthPreferenceController.java
++++ b/src/com/android/settings/deviceinfo/batteryinfo/BatteryHealthPreferenceController.java
+@@ -21,6 +21,7 @@ import android.content.Intent;
+ import android.os.BatteryManager;
+ 
+ import com.android.settings.R;
++import com.android.settings.Utils;
+ import com.android.settings.core.BasePreferenceController;
+ import com.android.settingslib.fuelgauge.BatteryUtils;
+ 
+@@ -41,6 +42,23 @@ public class BatteryHealthPreferenceController extends BasePreferenceController
+     @Override
+     public CharSequence getSummary() {
+         final Intent batteryIntent = BatteryUtils.getBatteryIntent(mContext);
++        final String health = getHealth(batteryIntent);
++        final int maxCapacityMah =
++                batteryIntent.getIntExtra(BatteryManager.EXTRA_MAXIMUM_CAPACITY, -1) / 1_000;
++        final int designCapacityMah =
++                batteryIntent.getIntExtra(BatteryManager.EXTRA_DESIGN_CAPACITY, -1) / 1_000;
++
++        if (maxCapacityMah <= 0 || designCapacityMah <= 0) {
++            return health;
++        }
++
++        // A new battery may hold a bit more than its label says
++        final int percentage = Math.min(maxCapacityMah * 100 / designCapacityMah, 100);
++        return mContext.getString(
++                R.string.battery_health_summary, health, Utils.formatPercentage(percentage));
++    }
++
++    private String getHealth(Intent batteryIntent) {
+         final int health =
+                 batteryIntent.getIntExtra(
+                         BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN);
+-- 
+2.56.1
+
