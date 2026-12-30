@@ -1,0 +1,630 @@
+From 9351de96fc3e7095233e2f137621508f2ed8795a Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 15:11:37 +0100
+Subject: [PATCH] SystemUI: show on the lock screen that it is looking for the
+ face
+
+A face sensor that is not the front camera, as an iris scanner, has to be
+looked at from close by, and nothing on the lock screen says that it is at
+work. With config_showFaceAuthOnKeyguard a sign takes the place of the
+padlock while the sensor looks, with what to do to be recognized under it,
+and turns into an open padlock when the phone is unlocked and stays there.
+
+The hints about the distance and the position are in the sign, so they are
+not repeated in the indication area. The bouncer has them as before.
+
+The sign is the drawing of the biometric prompt until a device brings one of
+its own. For one that is not square the prompt takes the height from a
+dimension apart, the same as the width by default. The prompt of a face alone
+now says the same words as the lock screen under its sign.
+
+Change-Id: I01a27b7d4347dc713baa247059395222793b51a8
+---
+ .../DefaultKeyguardBlueprintTest.kt           |   3 +
+ .../res/layout/keyguard_face_auth.xml         |  29 +++++
+ packages/SystemUI/res/values/config.xml       |   7 +
+ packages/SystemUI/res/values/dimens.xml       |   7 +
+ packages/SystemUI/res/values/strings.xml      |   4 +
+ .../ui/binder/BiometricViewBinder.kt          |  15 ++-
+ .../viewmodel/BiometricAuthIconViewModel.kt   |   2 +-
+ .../ui/binder/KeyguardFaceAuthBinder.kt       | 122 ++++++++++++++++++
+ .../blueprints/DefaultKeyguardBlueprint.kt    |   3 +
+ .../blueprints/SplitShadeKeyguardBlueprint.kt |   3 +
+ .../view/layout/sections/FaceAuthSection.kt   |  84 ++++++++++++
+ .../ui/viewmodel/KeyguardFaceAuthViewModel.kt |  85 ++++++++++++
+ .../KeyguardIndicationController.java         |   5 +
+ .../ui/viewmodel/PromptViewModelTest.kt       |   1 +
+ .../KeyguardBlueprintRepositoryKosmos.kt      |   2 +
+ 15 files changed, 369 insertions(+), 3 deletions(-)
+ create mode 100644 packages/SystemUI/res/layout/keyguard_face_auth.xml
+ create mode 100644 packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardFaceAuthBinder.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/FaceAuthSection.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardFaceAuthViewModel.kt
+
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprintTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprintTest.kt
+index ab4e20498..c2c610bbf 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprintTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprintTest.kt
+@@ -38,6 +38,7 @@ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultSettingsPopu
+ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultShortcutsSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultStatusBarSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultUdfpsAccessibilityOverlaySection
++import com.android.systemui.keyguard.ui.view.layout.sections.FaceAuthSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSliceViewSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.SmartspaceSection
+ import com.android.systemui.util.mockito.whenever
+@@ -74,6 +75,7 @@ class DefaultKeyguardBlueprintTest : SysuiTestCase() {
+     @Mock private lateinit var keyguardSliceViewSection: KeyguardSliceViewSection
+     @Mock
+     private lateinit var udfpsAccessibilityOverlaySection: DefaultUdfpsAccessibilityOverlaySection
++    @Mock private lateinit var faceAuthSection: FaceAuthSection
+ 
+     @Before
+     fun setup() {
+@@ -97,6 +99,7 @@ class DefaultKeyguardBlueprintTest : SysuiTestCase() {
+                 smartspaceSection,
+                 keyguardSliceViewSection,
+                 udfpsAccessibilityOverlaySection,
++                faceAuthSection,
+             )
+     }
+ 
+diff --git a/packages/SystemUI/res/layout/keyguard_face_auth.xml b/packages/SystemUI/res/layout/keyguard_face_auth.xml
+new file mode 100644
+index 000000000..ceb9bebf1
+--- /dev/null
++++ b/packages/SystemUI/res/layout/keyguard_face_auth.xml
+@@ -0,0 +1,29 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 The LineageOS Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<merge xmlns:android="http://schemas.android.com/apk/res/android">
++    <LinearLayout
++        android:id="@+id/keyguard_face_auth"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:gravity="center_horizontal"
++        android:orientation="vertical">
++
++        <com.airbnb.lottie.LottieAnimationView
++            android:id="@+id/keyguard_face_auth_sign"
++            android:layout_width="@dimen/keyguard_face_auth_sign_width"
++            android:layout_height="@dimen/keyguard_face_auth_sign_height"
++            android:importantForAccessibility="no" />
++
++        <TextView
++            android:id="@+id/keyguard_face_auth_label"
++            style="@style/TextAppearance.Keyguard.BottomArea"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="@dimen/keyguard_face_auth_label_margin_top"
++            android:accessibilityLiveRegion="polite"
++            android:gravity="center" />
++    </LinearLayout>
++</merge>
+diff --git a/packages/SystemUI/res/values/config.xml b/packages/SystemUI/res/values/config.xml
+index 140bb805a..ee1420dea 100644
+--- a/packages/SystemUI/res/values/config.xml
++++ b/packages/SystemUI/res/values/config.xml
+@@ -743,6 +743,13 @@
+         <!--sensorRadius -->
+     </integer-array>
+ 
++    <!-- Whether the lock screen shows, in place of the padlock, that it is looking for the face and
++         what to do to be recognized. For sensors that people have to look at from close by. -->
++    <bool name="config_showFaceAuthOnKeyguard">false</bool>
++    <!-- The drawings for it, those of the biometric prompt by default -->
++    <item name="keyguard_face_auth" type="raw">@raw/face_dialog_authenticating</item>
++    <item name="keyguard_face_auth_unlocked" type="raw">@raw/face_dialog_dark_to_checkmark</item>
++
+     <!-- Overrides the behavior of the face unlock keyguard bypass setting:
+          0 - Don't override the setting (default)
+          1 - Override the setting to always bypass keyguard
+diff --git a/packages/SystemUI/res/values/dimens.xml b/packages/SystemUI/res/values/dimens.xml
+index 937b1a03c..149000869 100644
+--- a/packages/SystemUI/res/values/dimens.xml
++++ b/packages/SystemUI/res/values/dimens.xml
+@@ -995,6 +995,11 @@
+     <dimen name="keyguard_translate_distance_on_swipe_up">-180dp</dimen>
+ 
+     <dimen name="keyguard_indication_margin_bottom">32dp</dimen>
++
++    <!-- The sign of config_showFaceAuthOnKeyguard -->
++    <dimen name="keyguard_face_auth_sign_width">68dp</dimen>
++    <dimen name="keyguard_face_auth_sign_height">68dp</dimen>
++    <dimen name="keyguard_face_auth_label_margin_top">8dp</dimen>
+     <dimen name="ambient_indication_margin_bottom">71dp</dimen>
+ 
+ 
+@@ -1190,6 +1195,8 @@
+ 
+     <!-- Biometric Dialog values -->
+     <dimen name="biometric_dialog_face_icon_size">68dp</dimen>
++    <!-- Not the same for a drawing that is not square -->
++    <dimen name="biometric_dialog_face_icon_height">@dimen/biometric_dialog_face_icon_size</dimen>
+     <dimen name="biometric_dialog_fingerprint_icon_width">100dp</dimen>
+     <dimen name="biometric_dialog_fingerprint_icon_height">100dp</dimen>
+     <dimen name="biometric_dialog_button_negative_max_width">160dp</dimen>
+diff --git a/packages/SystemUI/res/values/strings.xml b/packages/SystemUI/res/values/strings.xml
+index d025a3ff3..6240c07ec 100644
+--- a/packages/SystemUI/res/values/strings.xml
++++ b/packages/SystemUI/res/values/strings.xml
+@@ -821,6 +821,10 @@
+     <string name="keyguard_face_failed_use_fp">@string/fingerprint_dialog_use_fingerprint_instead</string>
+     <!-- Message shown to inform the user a face cannot be recognized. [CHAR LIMIT=25] -->
+     <string name="keyguard_face_failed">Face not recognized</string>
++    <!-- Message shown on the lock screen while the phone looks for the face of the user [CHAR LIMIT=30] -->
++    <string name="keyguard_face_auth">Look at the phone</string>
++    <!-- Message shown on the lock screen after the phone has recognized the face of the user [CHAR LIMIT=30] -->
++    <string name="keyguard_face_auth_unlocked">Unlocked</string>
+     <!-- Message shown to suggest using fingerprint sensor to authenticate after another biometric failed. [CHAR LIMIT=25] -->
+     <string name="keyguard_suggest_fingerprint">Use fingerprint instead</string>
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/ui/binder/BiometricViewBinder.kt b/packages/SystemUI/src/com/android/systemui/biometrics/ui/binder/BiometricViewBinder.kt
+index 2bbb492c2..bea359020 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/ui/binder/BiometricViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/ui/binder/BiometricViewBinder.kt
+@@ -238,7 +238,10 @@ object BiometricViewBinder {
+             }
+             confirmationButton.setOnClickListener { viewModel.confirmAuthenticated() }
+             retryButton.setOnClickListener {
+-                viewModel.showAuthenticating(isRetry = true)
++                viewModel.showAuthenticating(
++                    modalities.asLookingMessage(view.context.applicationContext),
++                    isRetry = true,
++                )
+                 legacyCallback.onButtonTryAgain()
+             }
+ 
+@@ -585,7 +588,7 @@ class Spaghetti(
+             viewModel.ensureFingerprintHasStarted(isDelayed = false)
+             viewModel.showAuthenticating(modalities.asDefaultHelpMessage(applicationContext))
+         } else {
+-            viewModel.showAuthenticating()
++            viewModel.showAuthenticating(modalities.asLookingMessage(applicationContext))
+         }
+     }
+ 
+@@ -704,6 +707,14 @@ private fun BiometricModalities.asDefaultHelpMessage(context: Context): String =
+         else -> ""
+     }
+ 
++/** What a face sensor that wants to be looked at says while it is at work. */
++private fun BiometricModalities.asLookingMessage(context: Context): String =
++    if (hasFaceOnly && context.resources.getBoolean(R.bool.config_showFaceAuthOnKeyguard)) {
++        context.getString(R.string.keyguard_face_auth)
++    } else {
++        ""
++    }
++
+ private fun Boolean.asVisibleOrGone(): Int = if (this) View.VISIBLE else View.GONE
+ 
+ private fun Boolean.asVisibleOrHidden(): Int = if (this) View.VISIBLE else View.INVISIBLE
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/ui/viewmodel/BiometricAuthIconViewModel.kt b/packages/SystemUI/src/com/android/systemui/biometrics/ui/viewmodel/BiometricAuthIconViewModel.kt
+index 9b2328583..53695bcb5 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/ui/viewmodel/BiometricAuthIconViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/ui/viewmodel/BiometricAuthIconViewModel.kt
+@@ -315,7 +315,7 @@ constructor(
+         applicationContext.resources.getDimensionPixelSize(R.dimen.biometric_dialog_face_icon_size)
+ 
+     private val faceIconHeight: Int =
+-        applicationContext.resources.getDimensionPixelSize(R.dimen.biometric_dialog_face_icon_size)
++        applicationContext.resources.getDimensionPixelSize(R.dimen.biometric_dialog_face_icon_height)
+ 
+     /** UDFPS sensor params */
+     val udfpsOverlayParams: StateFlow<UdfpsOverlayParams> =
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardFaceAuthBinder.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardFaceAuthBinder.kt
+new file mode 100644
+index 000000000..8e76edf58
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardFaceAuthBinder.kt
+@@ -0,0 +1,122 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.keyguard.ui.binder
++
++import android.animation.ValueAnimator
++import android.view.View
++import android.widget.TextView
++import androidx.lifecycle.Lifecycle
++import androidx.lifecycle.repeatOnLifecycle
++import com.airbnb.lottie.LottieAnimationView
++import com.airbnb.lottie.LottieDrawable
++import com.android.app.animation.Interpolators
++import com.android.app.tracing.coroutines.launchTraced as launch
++import com.android.settingslib.widget.LottieColorUtils
++import com.android.systemui.keyguard.ui.viewmodel.KeyguardFaceAuthViewModel
++import com.android.systemui.keyguard.ui.viewmodel.KeyguardFaceAuthViewModel.State
++import com.android.systemui.lifecycle.repeatWhenAttached
++import com.android.systemui.res.R
++import kotlinx.coroutines.CoroutineDispatcher
++import kotlinx.coroutines.DisposableHandle
++import kotlinx.coroutines.flow.combine
++
++object KeyguardFaceAuthBinder {
++    /**
++     * [icon] and [indication] give the views that make room for the sign: the first is in its place,
++     * the second right under it, and says something else.
++     */
++    fun bind(
++        view: View,
++        icon: () -> View?,
++        indication: () -> View?,
++        viewModel: KeyguardFaceAuthViewModel,
++        mainImmediateDispatcher: CoroutineDispatcher,
++    ): DisposableHandle {
++        val sign: LottieAnimationView = view.requireViewById(R.id.keyguard_face_auth_sign)
++        val label: TextView = view.requireViewById(R.id.keyguard_face_auth_label)
++        // View.alpha is of the transitions of the lock screen, this one is of the sign.
++        view.transitionAlpha = 0f
++        var fade: ValueAnimator? = null
++
++        fun fade(state: State, delay: Long = 0L) {
++            fade?.cancel()
++            val shown = if (state == State.NONE) 0f else 1f
++            val changes =
++                listOf(
++                        view to shown,
++                        icon() to 1f - shown,
++                        indication() to if (state == State.LOOKING) 0f else 1f,
++                    )
++                    .mapNotNull { (v, to) -> v?.let { Triple(it, it.transitionAlpha, to) } }
++            fade =
++                ValueAnimator.ofFloat(0f, 1f).apply {
++                    startDelay = delay
++                    duration = FADE_MS
++                    interpolator = Interpolators.LINEAR
++                    addUpdateListener { animator ->
++                        changes.forEach { (v, from, to) ->
++                            v.transitionAlpha = from + (to - from) * animator.animatedFraction
++                        }
++                        if (view.transitionAlpha == 0f) {
++                            sign.cancelAnimation()
++                        }
++                    }
++                    start()
++                }
++        }
++
++        fun play(animation: Int, repeat: Boolean) {
++            sign.setAnimation(animation)
++            sign.repeatCount = if (repeat) LottieDrawable.INFINITE else 0
++            LottieColorUtils.applyDynamicColors(sign.context, sign)
++            LottieColorUtils.applyMaterialColor(sign.context, sign)
++            sign.playAnimation()
++        }
++
++        return view.repeatWhenAttached(mainImmediateDispatcher) {
++            repeatOnLifecycle(Lifecycle.State.CREATED) {
++                launch("$TAG#alpha") { viewModel.alpha.collect { view.alpha = it } }
++                launch("$TAG#label") {
++                    combine(viewModel.state, viewModel.advice, ::Pair).collect { (state, advice) ->
++                        when (state) {
++                            State.LOOKING ->
++                                label.text =
++                                    advice ?: label.resources.getText(R.string.keyguard_face_auth)
++                            State.RECOGNIZED -> label.setText(R.string.keyguard_face_auth_unlocked)
++                            State.NONE -> Unit // what it says fades out with it
++                        }
++                    }
++                }
++                launch("$TAG#state") {
++                    viewModel.state.collect { state ->
++                        when (state) {
++                            State.LOOKING -> {
++                                play(R.raw.keyguard_face_auth, repeat = true)
++                                // Who is recognized at once doesn't see it flash.
++                                fade(state, LOOKING_DELAY_MS)
++                            }
++                            State.RECOGNIZED -> {
++                                play(R.raw.keyguard_face_auth_unlocked, repeat = false)
++                                fade(state)
++                            }
++                            State.NONE -> fade(state)
++                        }
++                        if (state == State.RECOGNIZED) {
++                            sign.setOnClickListener { launch("$TAG#click") { viewModel.onClick() } }
++                        } else {
++                            sign.setOnClickListener(null)
++                            sign.isClickable = false
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    private const val TAG = "KeyguardFaceAuthBinder"
++    private const val FADE_MS = 150L
++    private const val LOOKING_DELAY_MS = 100L
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprint.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprint.kt
+index 0feca9f66..9c850b33a 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprint.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprint.kt
+@@ -32,6 +32,7 @@ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultSettingsPopu
+ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultShortcutsSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultStatusBarSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultUdfpsAccessibilityOverlaySection
++import com.android.systemui.keyguard.ui.view.layout.sections.FaceAuthSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsModule.Companion.KEYGUARD_AMBIENT_INDICATION_AREA_SECTION
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsModule.Companion.KEYGUARD_BATTERY_CHARGING_SECTION
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSliceViewSection
+@@ -69,6 +70,7 @@ constructor(
+     smartspaceSection: SmartspaceSection,
+     keyguardSliceViewSection: KeyguardSliceViewSection,
+     udfpsAccessibilityOverlaySection: DefaultUdfpsAccessibilityOverlaySection,
++    faceAuthSection: FaceAuthSection,
+ ) : KeyguardBlueprint {
+     override val id: String = DEFAULT
+ 
+@@ -89,6 +91,7 @@ constructor(
+             clockSection,
+             keyguardSliceViewSection,
+             defaultDeviceEntrySection,
++            faceAuthSection,
+             udfpsAccessibilityOverlaySection, // Add LAST: Intentionally has z-order above others
+         )
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/SplitShadeKeyguardBlueprint.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/SplitShadeKeyguardBlueprint.kt
+index 88cad4b5b..14fc027ed 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/SplitShadeKeyguardBlueprint.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/SplitShadeKeyguardBlueprint.kt
+@@ -30,6 +30,7 @@ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultIndicationAr
+ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultSettingsPopupMenuSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultShortcutsSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultStatusBarSection
++import com.android.systemui.keyguard.ui.view.layout.sections.FaceAuthSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsModule
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSliceViewSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.SmartspaceSection
+@@ -70,6 +71,7 @@ constructor(
+     keyguardSliceViewSection: KeyguardSliceViewSection,
+     smartspaceSection: SmartspaceSection,
+     mediaSection: SplitShadeMediaSection,
++    faceAuthSection: FaceAuthSection,
+ ) : KeyguardBlueprint {
+     override val id: String = ID
+ 
+@@ -93,6 +95,7 @@ constructor(
+             keyguardSliceViewSection,
+             mediaSection,
+             defaultDeviceEntrySection, // Add LAST: Intentionally has z-order above other views.
++            faceAuthSection, // Takes the place of the one before.
+         )
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/FaceAuthSection.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/FaceAuthSection.kt
+new file mode 100644
+index 000000000..b63415b40
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/FaceAuthSection.kt
+@@ -0,0 +1,84 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.keyguard.ui.view.layout.sections
++
++import android.content.Context
++import android.view.LayoutInflater
++import android.view.View
++import androidx.constraintlayout.widget.ConstraintLayout
++import androidx.constraintlayout.widget.ConstraintSet
++import com.android.systemui.customization.clocks.R as clocksR
++import com.android.systemui.dagger.qualifiers.Main
++import com.android.systemui.keyguard.shared.model.KeyguardSection
++import com.android.systemui.keyguard.ui.binder.KeyguardFaceAuthBinder
++import com.android.systemui.keyguard.ui.view.DeviceEntryIconView
++import com.android.systemui.keyguard.ui.viewmodel.KeyguardFaceAuthViewModel
++import com.android.systemui.res.R
++import com.android.systemui.shade.ShadeDisplayAware
++import dagger.Lazy
++import javax.inject.Inject
++import kotlinx.coroutines.CoroutineDispatcher
++import kotlinx.coroutines.DisposableHandle
++
++/** The sign that the phone is looking for the face, if config_showFaceAuthOnKeyguard asks for it. */
++class FaceAuthSection
++@Inject
++constructor(
++    @ShadeDisplayAware private val context: Context,
++    @Main private val mainDispatcher: CoroutineDispatcher,
++    private val viewModel: Lazy<KeyguardFaceAuthViewModel>,
++) : KeyguardSection() {
++    private val viewId = R.id.keyguard_face_auth
++    private val isEnabled = context.resources.getBoolean(R.bool.config_showFaceAuthOnKeyguard)
++    private var disposableHandle: DisposableHandle? = null
++
++    override fun addViews(constraintLayout: ConstraintLayout) {
++        if (isEnabled) {
++            LayoutInflater.from(context).inflate(R.layout.keyguard_face_auth, constraintLayout)
++        }
++    }
++
++    override fun bindData(constraintLayout: ConstraintLayout) {
++        val view = constraintLayout.findViewById<View?>(viewId) ?: return
++        disposableHandle?.dispose()
++        disposableHandle =
++            KeyguardFaceAuthBinder.bind(
++                view,
++                {
++                    constraintLayout
++                        .findViewById<DeviceEntryIconView?>(R.id.device_entry_icon_view)
++                        ?.iconView
++                },
++                { constraintLayout.findViewById(R.id.keyguard_indication_area) },
++                viewModel.get(),
++                mainDispatcher,
++            )
++    }
++
++    override fun applyConstraints(constraintSet: ConstraintSet) {
++        if (!isEnabled) {
++            return
++        }
++        constraintSet.apply {
++            constrainWidth(viewId, ConstraintSet.WRAP_CONTENT)
++            constrainHeight(viewId, ConstraintSet.WRAP_CONTENT)
++            connect(viewId, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
++            connect(viewId, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
++            connect(
++                viewId,
++                ConstraintSet.BOTTOM,
++                ConstraintSet.PARENT_ID,
++                ConstraintSet.BOTTOM,
++                context.resources.getDimensionPixelSize(clocksR.dimen.lock_icon_margin_bottom),
++            )
++        }
++    }
++
++    override fun removeViews(constraintLayout: ConstraintLayout) {
++        constraintLayout.removeView(viewId)
++        disposableHandle?.dispose()
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardFaceAuthViewModel.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardFaceAuthViewModel.kt
+new file mode 100644
+index 000000000..959c72d1f
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardFaceAuthViewModel.kt
+@@ -0,0 +1,85 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.keyguard.ui.viewmodel
++
++import android.hardware.biometrics.BiometricFaceConstants.FACE_ACQUIRED_GOOD
++import android.hardware.biometrics.BiometricFaceConstants.FACE_ACQUIRED_START
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.deviceentry.data.repository.DeviceEntryFaceAuthRepository
++import com.android.systemui.deviceentry.shared.model.AcquiredFaceAuthenticationStatus
++import com.android.systemui.deviceentry.shared.model.HelpFaceAuthenticationStatus
++import com.android.systemui.keyguard.ui.view.DeviceEntryIconView
++import javax.inject.Inject
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.onStart
++import kotlinx.coroutines.flow.transform
++
++/**
++ * Models the sign that takes the place of the device entry icon while the phone looks for the face.
++ *
++ * It is for sensors apart from the front camera, that people have to look at from a given distance:
++ * nothing else on the lock screen says that the sensor is at work.
++ */
++@SysUISingleton
++class KeyguardFaceAuthViewModel
++@Inject
++constructor(
++    private val deviceEntryIconViewModel: DeviceEntryIconViewModel,
++    faceAuthRepository: DeviceEntryFaceAuthRepository,
++) {
++    enum class State {
++        NONE,
++        LOOKING,
++        RECOGNIZED,
++    }
++
++    /** The sign comes and goes with the device entry icon. */
++    val alpha: Flow<Float> = deviceEntryIconViewModel.deviceEntryViewAlpha
++
++    /** RECOGNIZED is for a lock screen that stays: it waits for the icon to turn to unlocked. */
++    val state: Flow<State> =
++        combine(
++                faceAuthRepository.isAuthRunning,
++                faceAuthRepository.isCurrentUserAuthenticated,
++                deviceEntryIconViewModel.iconType,
++            ) { isRunning, isAuthenticated, iconType ->
++                when {
++                    isAuthenticated ->
++                        if (iconType == DeviceEntryIconView.IconType.UNLOCK) {
++                            State.RECOGNIZED
++                        } else {
++                            State.NONE
++                        }
++                    isRunning -> State.LOOKING
++                    else -> State.NONE
++                }
++            }
++            .distinctUntilChanged()
++
++    /** What to change for the sensor to see the face, null if there is only to look at it. */
++    val advice: Flow<String?> =
++        faceAuthRepository.authenticationStatus
++            .transform { status ->
++                when (status) {
++                    is HelpFaceAuthenticationStatus -> emit(status.msg)
++                    is AcquiredFaceAuthenticationStatus ->
++                        if (
++                            status.acquiredInfo == FACE_ACQUIRED_START ||
++                                status.acquiredInfo == FACE_ACQUIRED_GOOD
++                        ) {
++                            emit(null)
++                        }
++                    else -> Unit
++                }
++            }
++            .onStart { emit(null) }
++            .distinctUntilChanged()
++
++    /** Opens the phone from the sign, once it is unlocked. */
++    suspend fun onClick() = deviceEntryIconViewModel.onUserInteraction()
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
+index 78b0da52d..5248247a3 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
+@@ -1505,6 +1505,11 @@ public class KeyguardIndicationController {
+                         helpString);
+                 return;
+             }
++            if (faceAuthSoftError && !mStatusBarKeyguardViewManager.isBouncerShowing()
++                    && mContext.getResources().getBoolean(R.bool.config_showFaceAuthOnKeyguard)) {
++                // Said by the sign that the phone is looking for the face.
++                return;
++            }
+             final boolean fpAuthFailed = biometricSourceType == FINGERPRINT
+                     && msgId == BIOMETRIC_HELP_FINGERPRINT_NOT_RECOGNIZED; // ran matcher & failed
+             final boolean isUnlockWithFingerprintPossible = canUnlockWithFingerprint();
+diff --git a/packages/SystemUI/tests/src/com/android/systemui/biometrics/ui/viewmodel/PromptViewModelTest.kt b/packages/SystemUI/tests/src/com/android/systemui/biometrics/ui/viewmodel/PromptViewModelTest.kt
+index 49e6dc512..1445039cd 100644
+--- a/packages/SystemUI/tests/src/com/android/systemui/biometrics/ui/viewmodel/PromptViewModelTest.kt
++++ b/packages/SystemUI/tests/src/com/android/systemui/biometrics/ui/viewmodel/PromptViewModelTest.kt
+@@ -206,6 +206,7 @@ internal class PromptViewModelTest(private val testCase: TestCase) : SysuiTestCa
+             mockFingerprintIconHeight,
+         )
+         overrideResource(R.dimen.biometric_dialog_face_icon_size, mockFaceIconSize)
++        overrideResource(R.dimen.biometric_dialog_face_icon_height, mockFaceIconSize)
+ 
+         kosmos.applicationContext = context
+         whenever(kosmos.accessibilityManager.getRecommendedTimeoutMillis(anyInt(), anyInt()))
+diff --git a/packages/SystemUI/tests/utils/src/com/android/systemui/keyguard/data/repository/KeyguardBlueprintRepositoryKosmos.kt b/packages/SystemUI/tests/utils/src/com/android/systemui/keyguard/data/repository/KeyguardBlueprintRepositoryKosmos.kt
+index bedaa32d4..4fd209735 100644
+--- a/packages/SystemUI/tests/utils/src/com/android/systemui/keyguard/data/repository/KeyguardBlueprintRepositoryKosmos.kt
++++ b/packages/SystemUI/tests/utils/src/com/android/systemui/keyguard/data/repository/KeyguardBlueprintRepositoryKosmos.kt
+@@ -83,6 +83,7 @@ val Kosmos.defaultKeyguardBlueprint by
+             udfpsAccessibilityOverlaySection = mock(),
+             accessibilityActionsSection = mock(),
+             batteryChargingPopupMenuSection = mock(),
++            faceAuthSection = mock(),
+         )
+     }
+ 
+@@ -106,6 +107,7 @@ val Kosmos.splitShadeBlueprint by
+             mediaSection = mock(),
+             accessibilityActionsSection = mock(),
+             batteryChargingPopupMenuSection = mock(),
++            faceAuthSection = mock(),
+         )
+     }
+ 

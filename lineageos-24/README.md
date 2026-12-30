@@ -30,8 +30,10 @@ GCC for kernels), `hardware/qcom-caf/bt` `lineage-23.2-caf` (dropped from the 24
 `vendor/qcom/opensource/power/0001` (no AIDL DisplayConfig on legacy display HALs), the forward ports
 `frameworks/base/0102` and `hardware/qcom-caf/common/0101`, `frameworks/base/0003` (shade colours after display
 blanking) and `0006`-`0008` (the PIN pad draws all its frames in time also when the digits are typed fast),
-and `packages/modules/Permission/0001` (Google Play services crashed on a safety source that only Google's
-own module declares; reported by EpicLPer).
+`packages/modules/Permission/0001` (Google Play services crashed on a safety source that only Google's
+own module declares; reported by EpicLPer), and `packages/apps/Settings/0005` with `frameworks/base/0009` for the
+iris unlock of `vendor/cityman-iris`: a registration and a test of the device's own in the page of the face unlock,
+and a sign on the lock screen while the sensor looks. Both are off until an overlay turns them on.
 
 ## Credits
 

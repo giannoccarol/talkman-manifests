@@ -1,0 +1,382 @@
+From 23aa3a210c384a01f689f0dea21639e2eeb1b2e5 Mon Sep 17 00:00:00 2001
+From: Lorenzo Giannoccaro <giannoccarol@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 15:10:38 +0100
+Subject: [PATCH] Settings: face: let a device bring its own registration and a
+ test
+
+A face sensor that is not the front camera, as an iris scanner, has its
+own way to register and to be tried. With config_face_enroll_self_contained
+the page of config_face_enroll also has the introduction: ours only gets the
+token that it needs and gives way to it.
+
+config_face_test names a page to try the sensor. The settings of the face
+then have an entry for it, and one to register again: the new registration
+takes the place of the one before when it is done.
+
+"Delete" now deletes every registration, not only the first: a sensor may
+keep the old one until the new one is complete.
+
+The information icon above the last text of the page can be left out.
+
+All of it is off by default.
+
+Change-Id: I4882ca0e3d51fdcccd7d7c755b330dc40933cb39
+---
+ res/values/config.xml                         | 12 ++++
+ res/values/strings.xml                        |  4 ++
+ res/xml/security_settings_face.xml            |  8 +++
+ .../face/FaceEnrollIntroduction.java          | 38 +++++++++-
+ .../biometrics/face/FaceSettings.java         | 70 +++++++++++++++++--
+ ...aceSettingsFooterPreferenceController.java |  4 ++
+ ...tingsRemoveButtonPreferenceController.java |  8 +--
+ 7 files changed, 133 insertions(+), 11 deletions(-)
+
+diff --git a/res/values/config.xml b/res/values/config.xml
+index d937979..0bdf746 100644
+--- a/res/values/config.xml
++++ b/res/values/config.xml
+@@ -325,6 +325,18 @@
+     <!-- ComponentName to launch a vendor-specific enrollment activity if available -->
+     <string name="config_face_enroll" translatable="false"></string>
+ 
++    <!-- Whether the activity of config_face_enroll does the whole registration. It has its own
++         introduction, so the one of Settings only asks for the screen lock and gives way to it.
++         A face that is registered already is replaced only once the new one is in its place, so
++         who has one can register again. -->
++    <bool name="config_face_enroll_self_contained">false</bool>
++
++    <!-- ComponentName of an activity to try out a registered face, if available -->
++    <string name="config_face_test" translatable="false"></string>
++
++    <!-- Whether the text at the end of the settings of the face has the information icon above it -->
++    <bool name="config_face_settings_footer_icon">true</bool>
++
+     <!-- ComponentName to launch a vendor-specific posture guidance activity if available -->
+     <string name="config_face_enroll_guidance_page" translatable="false"></string>
+ 
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index a84186b..06e81e8 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -1013,6 +1013,10 @@
+     <string name="security_settings_face_settings_remove_dialog_title">Delete face model?</string>
+     <!-- Title shown for adding face in face settings page. -->
+     <string name="security_settings_face_add">Add face</string>
++    <!-- Title of the setting that opens a page to try out the registered face [CHAR LIMIT=30] -->
++    <string name="security_settings_face_test">Test Face Unlock</string>
++    <!-- Title of the setting that registers the face once more, in place of the one there is [CHAR LIMIT=30] -->
++    <string name="security_settings_face_enroll_again">Set up again</string>
+ 
+     <!-- Fingerprint enrollment and settings -->
+     <skip />
+diff --git a/res/xml/security_settings_face.xml b/res/xml/security_settings_face.xml
+index 9c7402d..eb8233d 100644
+--- a/res/xml/security_settings_face.xml
++++ b/res/xml/security_settings_face.xml
+@@ -52,6 +52,14 @@
+         <Preference
+             android:key="security_settings_face_enroll"
+             android:title="@string/security_settings_face_add"/>
++        <Preference
++            android:key="security_settings_face_test"
++            android:title="@string/security_settings_face_test"
++            settings:isPreferenceVisible="false"/>
++        <Preference
++            android:key="security_settings_face_enroll_again"
++            android:title="@string/security_settings_face_enroll_again"
++            settings:isPreferenceVisible="false"/>
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+diff --git a/src/com/android/settings/biometrics/face/FaceEnrollIntroduction.java b/src/com/android/settings/biometrics/face/FaceEnrollIntroduction.java
+index 2143831..592048c 100644
+--- a/src/com/android/settings/biometrics/face/FaceEnrollIntroduction.java
++++ b/src/com/android/settings/biometrics/face/FaceEnrollIntroduction.java
+@@ -23,6 +23,7 @@ import static com.android.settings.biometrics.BiometricUtils.GatekeeperCredentia
+ import android.app.admin.DevicePolicyManager;
+ import android.app.admin.PolicyEnforcementInfo;
+ import android.app.settings.SettingsEnums;
++import android.content.ComponentName;
+ import android.content.Intent;
+ import android.content.res.Configuration;
+ import android.hardware.SensorPrivacyManager;
+@@ -86,6 +87,9 @@ public class FaceEnrollIntroduction extends BiometricEnrollIntroduction {
+     private boolean mIsFaceStrong;
+     private final Handler mHandler = new Handler(Looper.getMainLooper());
+     @Nullable private Runnable mTimeoutRunnable;
++    // The activity that registers the face brings its own introduction: this one has nothing to
++    // show, and gives way to it as soon as the screen lock is confirmed.
++    private boolean mGivesWay;
+ 
+     @Override
+     protected void onCancelButtonClick(View view) {
+@@ -147,6 +151,12 @@ public class FaceEnrollIntroduction extends BiometricEnrollIntroduction {
+             return;
+         }
+ 
++        mGivesWay = getResources().getBoolean(R.bool.config_face_enroll_self_contained)
++                && generateChallengeOnCreate() && !isDisabledByAdmin() && checkMaxEnrolled() == 0;
++        if (mGivesWay) {
++            getLayout().setVisibility(View.INVISIBLE);
++        }
++
+         // Apply extracted theme color to icons.
+         final ImageView iconGlasses = findViewById(R.id.icon_glasses);
+         final ImageView iconLooking = findViewById(R.id.icon_looking);
+@@ -234,6 +244,7 @@ public class FaceEnrollIntroduction extends BiometricEnrollIntroduction {
+                         mSensorId = sensorId;
+                         mChallenge = challenge;
+                         mFooterBarMixin.getPrimaryButton().setEnabled(true);
++                        giveWay();
+                     } catch (GatekeeperCredentialNotMatchException e) {
+                         // Let BiometricEnrollBase#onCreate() to trigger confirmLock()
+                         getIntent().removeExtra(ChooseLockSettingsHelper.EXTRA_KEY_GK_PW_HANDLE);
+@@ -321,6 +332,21 @@ public class FaceEnrollIntroduction extends BiometricEnrollIntroduction {
+         listenFoldEventForPostureGuidance();
+     }
+ 
++    @Override
++    protected void onResume() {
++        super.onResume();
++        giveWay();
++    }
++
++    /** Once: when it comes back, the result ends this page too. */
++    private void giveWay() {
++        if (mGivesWay && mToken != null && !mNextLaunched && isResumed() && !isFinishing()
++                && !shouldShowSplitScreenDialog()) {
++            // The activity asks for the camera by itself, should its switch be off.
++            super.onNextButtonClick(null);
++        }
++    }
++
+     private void listenFoldEventForPostureGuidance() {
+         if (maxFacesEnrolled()) {
+             Log.d(TAG, "Device has enrolled face, do not show posture guidance");
+@@ -374,7 +400,8 @@ public class FaceEnrollIntroduction extends BiometricEnrollIntroduction {
+         }
+ 
+         if (resultCode == RESULT_CANCELED) {
+-            if (hasEnrolledFace || !BiometricUtils.isPostureAllowEnrollment(mDevicePostureState)) {
++            if (hasEnrolledFace || !BiometricUtils.isPostureAllowEnrollment(mDevicePostureState)
++                    || (mGivesWay && requestCode == BIOMETRIC_FIND_SENSOR_REQUEST)) {
+                 setResult(resultCode, data);
+                 finish();
+                 return;
+@@ -523,7 +550,10 @@ public class FaceEnrollIntroduction extends BiometricEnrollIntroduction {
+             callback.onChallengeGenerated(0, 0, 0L);
+             return;
+         }
+-        mFaceManager.generateChallenge(mUserId, callback::onChallengeGenerated);
++        mFaceManager.generateChallenge(mUserId, (sensorId, userId, challenge) -> {
++            callback.onChallengeGenerated(sensorId, userId, challenge);
++            giveWay();
++        });
+     }
+ 
+     @Override
+@@ -534,6 +564,10 @@ public class FaceEnrollIntroduction extends BiometricEnrollIntroduction {
+     @Override
+     protected Intent getEnrollingIntent() {
+         Intent intent = new Intent(this, FaceEnrollEducation.class);
++        if (mGivesWay) {
++            intent.setComponent(ComponentName.unflattenFromString(
++                    getString(R.string.config_face_enroll)));
++        }
+         WizardManagerHelper.copyWizardManagerExtras(getIntent(), intent);
+         intent.putExtra(BiometricUtils.EXTRA_ENROLL_REASON,
+                 getIntent().getIntExtra(BiometricUtils.EXTRA_ENROLL_REASON, -1));
+diff --git a/src/com/android/settings/biometrics/face/FaceSettings.java b/src/com/android/settings/biometrics/face/FaceSettings.java
+index 12f54f1..3fe2735 100644
+--- a/src/com/android/settings/biometrics/face/FaceSettings.java
++++ b/src/com/android/settings/biometrics/face/FaceSettings.java
+@@ -32,6 +32,7 @@ import static com.android.settings.biometrics.BiometricEnrollBase.RESULT_TIMEOUT
+ import android.app.admin.DevicePolicyManager;
+ import android.app.admin.PolicyEnforcementInfo;
+ import android.app.settings.SettingsEnums;
++import android.content.ComponentName;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.res.ResourceId;
+@@ -39,6 +40,7 @@ import android.hardware.face.FaceManager;
+ import android.os.Bundle;
+ import android.os.UserHandle;
+ import android.os.UserManager;
++import android.text.TextUtils;
+ import android.util.Log;
+ import android.widget.Button;
+ 
+@@ -96,6 +98,10 @@ public class FaceSettings extends DashboardFragment {
+             "security_settings_face_remove";
+     private static final String PREF_KEY_FACE_ENROLL =
+             "security_settings_face_enroll";
++    private static final String PREF_KEY_FACE_TEST =
++            "security_settings_face_test";
++    private static final String PREF_KEY_FACE_ENROLL_AGAIN =
++            "security_settings_face_enroll_again";
+     public static final String SECURITY_SETTINGS_FACE_MANAGE_CATEGORY =
+             "security_settings_face_manage_category";
+ 
+@@ -120,10 +126,14 @@ public class FaceSettings extends DashboardFragment {
+     private PreferenceCategory mFaceEnrolledCategory;
+     private Preference mFaceRemoveButton;
+     private Preference mFaceEnrollButton;
++    private Preference mFaceTestButton;
++    private Preference mFaceEnrollAgainButton;
+     private FaceFeatureProvider mFaceFeatureProvider;
+ 
+     private boolean mConfirmingPassword;
+     private boolean mBiometricsAuthenticationRequested;
++    // One of the activities named in the configuration is in front of this page.
++    private boolean mConfiguredActivityLaunched;
+ 
+     private final FaceSettingsRemoveButtonPreferenceController.Listener mRemovalListener = () -> {
+ 
+@@ -269,13 +279,27 @@ public class FaceSettings extends DashboardFragment {
+         if (Flags.biometricsOnboardingEducation()) {
+             mFaceEnrolledCategory = findPreference(PREF_KEY_FACE_ENROLLED_CATEGORY);
+             mFaceRemoveButton = findPreference(PREF_KEY_FACE_REMOVE);
+-            mFaceRemoveButton.setIcon(R.drawable.ic_face);
++            if (mFaceRemoveButton.getIcon() == null) {
++                mFaceRemoveButton.setIcon(R.drawable.ic_face);
++            }
+             mFaceRemoveButton.setOnPreferenceClickListener(
+                     use(FaceSettingsRemoveButtonPreferenceController.class));
+             mFaceEnrollButton = findPreference(PREF_KEY_FACE_ENROLL);
+-            mFaceEnrollButton.setIcon(R.drawable.ic_add_24dp);
++            if (mFaceEnrollButton.getIcon() == null) {
++                mFaceEnrollButton.setIcon(R.drawable.ic_add_24dp);
++            }
+             mFaceEnrollButton.setOnPreferenceClickListener(
+                     use(FaceSettingsEnrollButtonPreferenceController.class));
++            mFaceTestButton = findPreference(PREF_KEY_FACE_TEST);
++            mFaceTestButton.setOnPreferenceClickListener(preference -> {
++                launchConfiguredActivity(R.string.config_face_test, new Intent());
++                return true;
++            });
++            mFaceEnrollAgainButton = findPreference(PREF_KEY_FACE_ENROLL_AGAIN);
++            mFaceEnrollAgainButton.setOnPreferenceClickListener(preference -> {
++                enrollAgain();
++                return true;
++            });
+         }
+ 
+         final boolean hasEnrolled = mFaceManager.hasEnrolledTemplates(mUserId);
+@@ -404,6 +428,7 @@ public class FaceSettings extends DashboardFragment {
+                 }
+             }
+         } else if (requestCode == ENROLL_REQUEST) {
++            mConfiguredActivityLaunched = false;
+             if (resultCode == RESULT_TIMEOUT) {
+                 setResult(resultCode, data);
+                 finish();
+@@ -453,6 +478,25 @@ public class FaceSettings extends DashboardFragment {
+         }
+     }
+ 
++    private void enrollAgain() {
++        if (mToken == null) {
++            // The answer to the challenge is on its way.
++            return;
++        }
++        launchConfiguredActivity(R.string.config_face_enroll, new Intent()
++                .putExtra(ChooseLockSettingsHelper.EXTRA_KEY_CHALLENGE_TOKEN, mToken)
++                .putExtra(BiometricEnrollBase.EXTRA_KEY_CHALLENGE, mChallenge)
++                .putExtra(BiometricEnrollBase.EXTRA_KEY_SENSOR_ID, mSensorId));
++    }
++
++    private void launchConfiguredActivity(int nameResId, Intent intent) {
++        intent.setComponent(ComponentName.unflattenFromString(getString(nameResId)));
++        intent.putExtra(Intent.EXTRA_USER_ID, mUserId);
++        intent.putExtra(BiometricEnrollBase.EXTRA_FROM_SETTINGS_SUMMARY, true);
++        mConfiguredActivityLaunched = true;
++        startActivityForResult(intent, ENROLL_REQUEST);
++    }
++
+     private void enrollFaceIfNeeded(Intent data) {
+         final boolean hasEnrolled = mFaceManager.hasEnrolledTemplates(mUserId);
+         if (hasEnrolled) {
+@@ -495,8 +539,8 @@ public class FaceSettings extends DashboardFragment {
+     public void onStop() {
+         super.onStop();
+ 
+-        if (!mEnrollController.isClicked() && !getActivity().isChangingConfigurations()
+-                && !mConfirmingPassword) {
++        if (!mEnrollController.isClicked() && !mConfiguredActivityLaunched
++                && !getActivity().isChangingConfigurations() && !mConfirmingPassword) {
+             // Revoke challenge and finish
+             if (mToken != null) {
+                 mFaceManager.revokeChallenge(mSensorId, mUserId, mChallenge);
+@@ -541,12 +585,22 @@ public class FaceSettings extends DashboardFragment {
+             mFaceEnrolledCategory.setVisible(true);
+             mFaceRemoveButton.setVisible(hasEnrolled);
+             mFaceEnrollButton.setVisible(!hasEnrolled);
++            mFaceTestButton.setVisible(hasEnrolled && isTestAvailable(getContext()));
++            mFaceEnrollAgainButton.setVisible(hasEnrolled && isEnrollAgainAvailable(getContext()));
+         } else {
+             mEnrollButton.setVisible(!hasEnrolled);
+             mRemoveButton.setVisible(hasEnrolled);
+         }
+     }
+ 
++    private static boolean isTestAvailable(Context context) {
++        return !TextUtils.isEmpty(context.getString(R.string.config_face_test));
++    }
++
++    private static boolean isEnrollAgainAvailable(Context context) {
++        return context.getResources().getBoolean(R.bool.config_face_enroll_self_contained);
++    }
++
+     private boolean isDisabledByAdmin() {
+         if (android.app.admin.flags.Flags.policyTransparencyRefactorEnabled()
+                 && android.app.admin.flags.Flags.setKeyguardDisabledFeaturesCoexistence()) {
+@@ -609,6 +663,14 @@ public class FaceSettings extends DashboardFragment {
+                         keys.add(FaceSettingsAttentionPreferenceController.KEY);
+                     }
+ 
++                    if (!isTestAvailable(context)) {
++                        keys.add(PREF_KEY_FACE_TEST);
++                    }
++
++                    if (!isEnrollAgainAvailable(context)) {
++                        keys.add(PREF_KEY_FACE_ENROLL_AGAIN);
++                    }
++
+                     return keys;
+                 }
+ 
+diff --git a/src/com/android/settings/biometrics/face/FaceSettingsFooterPreferenceController.java b/src/com/android/settings/biometrics/face/FaceSettingsFooterPreferenceController.java
+index e64327c..d9fb01c 100644
+--- a/src/com/android/settings/biometrics/face/FaceSettingsFooterPreferenceController.java
++++ b/src/com/android/settings/biometrics/face/FaceSettingsFooterPreferenceController.java
+@@ -65,6 +65,10 @@ public class FaceSettingsFooterPreferenceController extends BasePreferenceContro
+     public void displayPreference(PreferenceScreen screen) {
+         super.displayPreference(screen);
+         mPreference = screen.findPreference(mPreferenceKey);
++        if (mPreference instanceof FooterPreference && !mContext.getResources().getBoolean(
++                R.bool.config_face_settings_footer_icon)) {
++            ((FooterPreference) mPreference).setIconVisibility(View.GONE);
++        }
+         if (screen.getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_FACE)) {
+             addAuthenticatorsRegisteredCallback(screen.getContext());
+         } else {
+diff --git a/src/com/android/settings/biometrics/face/FaceSettingsRemoveButtonPreferenceController.java b/src/com/android/settings/biometrics/face/FaceSettingsRemoveButtonPreferenceController.java
+index ea214fd..bad6a34 100644
+--- a/src/com/android/settings/biometrics/face/FaceSettingsRemoveButtonPreferenceController.java
++++ b/src/com/android/settings/biometrics/face/FaceSettingsRemoveButtonPreferenceController.java
+@@ -206,12 +206,10 @@ public class FaceSettingsRemoveButtonPreferenceController extends BasePreference
+                     Log.e(TAG, "No faces");
+                     return;
+                 }
+-                if (faces.size() > 1) {
+-                    Log.e(TAG, "Multiple enrollments: " + faces.size());
++                // There is only one, unless a registration that replaces it was cut short.
++                for (Face face : faces) {
++                    mFaceUpdater.remove(face, mUserId, mRemovalCallback);
+                 }
+-
+-                // Remove the first/only face
+-                mFaceUpdater.remove(faces.get(0), mUserId, mRemovalCallback);
+             } else {
+                 if (Flags.biometricsOnboardingEducation()) {
+                     mPreference.setEnabled(true);
