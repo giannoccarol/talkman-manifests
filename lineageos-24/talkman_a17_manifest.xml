@@ -10,7 +10,7 @@
   <project name="giannoccarol/android_device_msft_talkman" path="device/msft/talkman" remote="gh" revision="lineage-24-talkman" />
   <project name="giannoccarol/android_kernel_mmo_msm8994" path="kernel/mmo/msm8994" remote="gh" revision="lineage-24-cityman" />
   <project name="giannoccarol/android_vendor_msft_talkman" path="vendor/msft/talkman" remote="gh" revision="lineage-24-talkman" />
-  <project name="giannoccarol/cityman-iris" path="vendor/cityman-iris" remote="gh" revision="main" />
+  <project name="giannoccarol/cityman-iris" path="vendor/cityman-iris" remote="gh" revision="kernel-3.10" />
   <project name="giannoccarol/android_packages_apps_CitymanParts" path="packages/apps/CitymanParts" remote="gh" revision="lineage-24-cityman" />
   <project name="dvg987/hardware_qcom_display" path="hardware/qcom-caf/msm8994/display" remote="gh" revision="lineage-23.0-caf-msm8994" />
   <project name="dvg987/hardware_qcom_audio" path="hardware/qcom-caf/msm8994/audio" remote="gh" revision="lineage-23.0-caf-msm8994" />
